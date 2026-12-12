@@ -2,12 +2,15 @@
   "name": "Caption Mask",
   "short_name": "Caption Mask",
   "version": "$VERSION",
-  "description": "用可拖动、可缩放的遮罩挡住视频字幕，帮助你进行无字幕听力练习。",
+  "description": "遮住网页视频里的字幕，专心练听力。移入鼠标核对字幕，移开继续听。",
   "homepage_url": "https://github.com/chess99/caption-mask",
   "author": "chess99",
   "manifest_version": 3,
   "minimum_chrome_version": "95",
   "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
   "permissions": ["activeTab", "scripting", "storage"],
@@ -19,8 +22,14 @@
     "open_in_tab": true
   },
   "action": {
-    "default_icon": "icons/icon128.png",
-    "default_title": "显示或隐藏字幕遮罩（Alt+M）"
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "20": "icons/icon20.png",
+      "24": "icons/icon24.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    },
+    "default_title": "Caption Mask · 显示或隐藏字幕遮罩"
   },
   "commands": {
     "_execute_action": {

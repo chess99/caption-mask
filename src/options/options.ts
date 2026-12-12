@@ -2,78 +2,156 @@ import {
   DEFAULT_APPEARANCE,
   colorWithOpacity,
   loadAppearanceSettings,
-  parseAppearanceSettings,
   saveAppearanceSettings,
   type AppearanceSettings,
 } from "../settings";
 
-function requiredElement<T extends HTMLElement>(id: string): T {
-  const element = document.getElementById(id);
-  if (!element) throw new Error(`Missing options element: ${id}`);
-  return element as T;
+function element<T extends HTMLElement = HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`Missing options element: ${id}`);
+  return node as T;
 }
 
-const form = requiredElement<HTMLFormElement>("appearance-form");
-const colorInput = requiredElement<HTMLInputElement>("mask-color");
-const opacityInput = requiredElement<HTMLInputElement>("mask-opacity");
-const hoverOpacityInput = requiredElement<HTMLInputElement>("hover-opacity");
-const opacityValue = requiredElement<HTMLOutputElement>("mask-opacity-value");
-const hoverOpacityValue = requiredElement<HTMLOutputElement>("hover-opacity-value");
-const preview = requiredElement<HTMLElement>("mask-preview");
-const resetButton = requiredElement<HTMLButtonElement>("reset-button");
-const status = requiredElement<HTMLElement>("save-status");
+const controls = element<HTMLFieldSetElement>("appearance-form");
+const color = element<HTMLInputElement>("mask-color");
+const opacity = element<HTMLInputElement>("mask-opacity");
+const hover = element<HTMLInputElement>("hover-opacity");
+const swatches = Array.from(controls.querySelectorAll<HTMLButtonElement>("[data-color]"));
+const picker = color.parentElement!;
+const preview = element("mask-preview");
+const coverButton = element("preview-cover");
+const revealButton = element("preview-reveal");
+const reset = element<HTMLButtonElement>("reset-button");
+const status = element("save-status");
+const retry = element("retry");
 
 function settingsFromForm(): AppearanceSettings {
-  return parseAppearanceSettings({
-    color: colorInput.value,
-    opacity: Number(opacityInput.value) / 100,
-    hoverOpacity: Number(hoverOpacityInput.value) / 100,
+  return {
+    color: color.value,
+    opacity: Number(opacity.value) / 100,
+    hoverOpacity: Number(hover.value) / 100,
+  };
+}
+
+let showHover = false;
+
+function previewState(reveal: boolean): void {
+  preview.dataset.state = reveal ? "reveal" : "cover";
+  coverButton.setAttribute("aria-pressed", String(!reveal));
+  revealButton.setAttribute("aria-pressed", String(reveal));
+}
+
+function selectPreview(reveal: boolean): void {
+  showHover = reveal;
+  previewState(reveal);
+}
+
+function render(): void {
+  const settings = settingsFromForm();
+  for (const slider of [opacity, hover]) {
+    const percent = `${slider.value}%`;
+    const fraction = (Number(slider.value) - Number(slider.min)) / (100 - Number(slider.min));
+    slider.style.setProperty("--fill", `${fraction * 100}%`);
+    slider.setAttribute("aria-valuetext", percent);
+    element<HTMLOutputElement>(`${slider.id}-value`).value = percent;
+  }
+
+  element<HTMLOutputElement>("color-value").value = settings.color.toUpperCase();
+  for (const swatch of swatches) {
+    swatch.setAttribute("aria-pressed", String(swatch.dataset.color === settings.color));
+  }
+  picker.classList.toggle("custom", !swatches.some((button) => button.dataset.color === settings.color));
+  picker.style.setProperty("--chosen", settings.color);
+  preview.style.setProperty("--cover", colorWithOpacity(settings.color, settings.opacity));
+  preview.style.setProperty("--reveal", colorWithOpacity(settings.color, settings.hoverOpacity));
+}
+
+function populate(settings: AppearanceSettings): void {
+  color.value = settings.color;
+  opacity.value = String(Math.round(settings.opacity * 100));
+  hover.value = String(Math.round(settings.hoverOpacity * 100));
+  selectPreview(false);
+  render();
+}
+
+// 拖动时只重绘预览，松开后持久化。连续修改时保留最后一次输入。
+let pending: AppearanceSettings | undefined;
+let saving = false;
+async function save(): Promise<void> {
+  pending = settingsFromForm();
+  if (saving) return;
+  saving = true;
+  status.textContent = "保存中…";
+  retry.hidden = true;
+  while (pending) {
+    const next = pending;
+    pending = undefined;
+    try {
+      await saveAppearanceSettings(next);
+      status.textContent = "已保存";
+      retry.hidden = true;
+    } catch {
+      status.textContent = "保存失败";
+      retry.hidden = false;
+    }
+  }
+  saving = false;
+}
+
+for (const swatch of swatches) {
+  const value = swatch.dataset.color!;
+  swatch.style.backgroundColor = value;
+  swatch.title = swatch.getAttribute("aria-label")!;
+  swatch.addEventListener("click", () => {
+    color.value = value;
+    selectPreview(false);
+    render();
+    void save();
   });
 }
+controls.addEventListener("input", (event) => {
+  selectPreview(event.target === hover);
+  render();
+});
+controls.addEventListener("change", () => void save());
+coverButton.addEventListener("click", () => selectPreview(false));
+revealButton.addEventListener("click", () => selectPreview(true));
+const subtitle = preview.querySelector(".subtitle")!;
+subtitle.addEventListener("pointerenter", () => previewState(true));
+subtitle.addEventListener("pointerleave", () => previewState(showHover));
+reset.addEventListener("click", () => {
+  populate(DEFAULT_APPEARANCE);
+  void save();
+});
+retry.addEventListener("click", () => void save());
 
-function updatePreview(): void {
-  const settings = settingsFromForm();
-  opacityValue.value = `${Math.round(settings.opacity * 100)}%`;
-  hoverOpacityValue.value = `${Math.round(settings.hoverOpacity * 100)}%`;
-  preview.style.setProperty(
-    "--preview-background",
-    colorWithOpacity(settings.color, settings.opacity),
-  );
-  preview.style.setProperty(
-    "--preview-hover-background",
-    colorWithOpacity(settings.color, settings.hoverOpacity),
-  );
-  status.textContent = "";
-}
-
-function populateForm(settings: AppearanceSettings): void {
-  colorInput.value = settings.color;
-  opacityInput.value = String(Math.round(settings.opacity * 100));
-  hoverOpacityInput.value = String(Math.round(settings.hoverOpacity * 100));
-  updatePreview();
-}
-
-form.addEventListener("input", updatePreview);
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  void saveAppearanceSettings(settingsFromForm())
-    .then(() => {
-      status.textContent = "设置已保存";
-    })
-    .catch(() => {
-      status.textContent = "保存失败，请重试";
-    });
+void loadAppearanceSettings().then((settings) => {
+  populate(settings);
+  controls.disabled = false;
+  reset.disabled = false;
 });
 
-resetButton.addEventListener("click", () => {
-  populateForm(DEFAULT_APPEARANCE);
-  void saveAppearanceSettings(DEFAULT_APPEARANCE)
-    .then(() => {
-      status.textContent = "已恢复默认设置";
-    })
-    .catch(() => {
-      status.textContent = "恢复失败，请重试";
-    });
+const shortcutButton = element("shortcut");
+function refreshShortcut(): void {
+  chrome.commands.getAll((commands) => {
+    const shortcut = commands.find((command) => command.name === "_execute_action")?.shortcut;
+    shortcutButton.classList.toggle("bound", !!shortcut);
+    shortcutButton.setAttribute("aria-label", shortcut
+      ? `修改显示或隐藏遮罩的快捷键，当前为 ${shortcut}`
+      : "设置显示或隐藏遮罩的快捷键");
+    element("shortcut-label").textContent = shortcut ? "快捷键" : "设置快捷键";
+    const keys = element("keys");
+    keys.replaceChildren();
+    if (!shortcut) return;
+    for (const key of shortcut.split("+")) {
+      const badge = document.createElement("kbd");
+      badge.textContent = key;
+      keys.append(badge);
+    }
+  });
+}
+refreshShortcut();
+window.addEventListener("focus", refreshShortcut);
+shortcutButton.addEventListener("click", () => {
+  void chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
 });
-
-void loadAppearanceSettings().then(populateForm);

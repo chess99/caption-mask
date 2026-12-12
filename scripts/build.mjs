@@ -32,9 +32,12 @@ await build({
 const manifestTemplate = await readFile(path.join(root, "src/manifest.json"), "utf8");
 const manifest = manifestTemplate.replace("$VERSION", packageJson.version);
 if (manifest.includes("$VERSION")) throw new Error("Manifest version replacement failed.");
-JSON.parse(manifest);
+const { icons, action } = JSON.parse(manifest);
 await writeFile(path.join(outDir, "manifest.json"), `${manifest.trim()}\n`);
-await copyFile(path.join(root, "src/icons/icon128.png"), path.join(outDir, "icons/icon128.png"));
+for (const file of new Set([...Object.values(icons), ...Object.values(action.default_icon)])) {
+  await copyFile(path.join(root, "src", file), path.join(outDir, file));
+}
+await copyFile(path.join(root, "src/options/preview.webp"), path.join(outDir, "preview.webp"));
 await copyFile(path.join(root, "src/options/options.html"), path.join(outDir, "options.html"));
 await copyFile(path.join(root, "src/options/options.css"), path.join(outDir, "options.css"));
 

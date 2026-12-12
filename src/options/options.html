@@ -3,71 +3,112 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Caption Mask 设置</title>
+    <title>遮罩外观 · Caption Mask</title>
+    <link rel="icon" href="icons/icon32.png" />
     <link rel="stylesheet" href="options.css" />
     <script src="options.js" defer></script>
   </head>
   <body>
-    <main class="page-shell">
-      <header class="page-header">
-        <img src="icons/icon128.png" width="48" height="48" alt="" />
-        <div>
-          <p class="eyebrow">Caption Mask</p>
-          <h1>遮罩外观</h1>
-          <p>调整后保存，所有已打开的遮罩会立即更新。</p>
+    <main>
+      <header class="masthead">
+        <div class="brand">
+          <img src="icons/icon128.png" alt="" width="38" height="38" />
+          Caption Mask
         </div>
+        <button id="shortcut" type="button" title="在 Chrome 中修改快捷键">
+          <span id="shortcut-label">设置快捷键</span>
+          <span id="keys"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+        </button>
       </header>
 
-      <form id="appearance-form">
-        <section class="settings-card" aria-labelledby="appearance-heading">
-          <div class="card-heading">
-            <div>
-              <h2 id="appearance-heading">颜色与透明度</h2>
-              <p>悬停透明度越低，鼠标移入时越容易看到字幕。</p>
-            </div>
-            <div id="mask-preview" class="mask-preview" aria-label="遮罩效果预览">
-              <span>字幕预览</span>
-              <div></div>
-            </div>
+      <section class="panel" aria-labelledby="title">
+        <div class="heading">
+          <h1 id="title">遮罩外观</h1>
+          <div class="actions">
+            <span id="save-status" role="status"></span>
+            <button id="retry" type="button" hidden>重试</button>
+            <button id="reset-button" type="button" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3.5 10a8.5 8.5 0 1 1 1.9 8M3.5 4.5V10H9"/>
+              </svg>
+              恢复默认
+            </button>
           </div>
-
-          <label class="setting-row" for="mask-color">
-            <span>
-              <strong>遮罩颜色</strong>
-              <small>默认使用深灰色</small>
-            </span>
-            <input id="mask-color" name="color" type="color" />
-          </label>
-
-          <label class="setting-row setting-row-range" for="mask-opacity">
-            <span>
-              <strong>默认不透明度</strong>
-              <small>遮挡字幕时的深浅</small>
-            </span>
-            <span class="range-control">
-              <input id="mask-opacity" name="opacity" type="range" min="5" max="100" step="1" />
-              <output id="mask-opacity-value" for="mask-opacity"></output>
-            </span>
-          </label>
-
-          <label class="setting-row setting-row-range" for="hover-opacity">
-            <span>
-              <strong>悬停不透明度</strong>
-              <small>鼠标移入遮罩时的深浅</small>
-            </span>
-            <span class="range-control">
-              <input id="hover-opacity" name="hoverOpacity" type="range" min="0" max="100" step="1" />
-              <output id="hover-opacity-value" for="hover-opacity"></output>
-            </span>
-          </label>
-        </section>
-
-        <div class="form-actions">
-          <p id="save-status" role="status" aria-live="polite"></p>
-          <button id="reset-button" class="button button-secondary" type="button">恢复默认</button>
-          <button class="button button-primary" type="submit">保存设置</button>
         </div>
-      </form>
+
+        <div class="editor">
+          <figure>
+            <div class="still" id="mask-preview" data-state="cover">
+              <img src="preview.webp" alt="" width="1024" height="576" />
+              <div class="subtitle" lang="en">
+                The last train leaves at sunset.
+                <span class="preview-mask"></span>
+              </div>
+            </div>
+            <figcaption>
+              <span>效果预览</span>
+              <div class="switch" role="group" aria-label="预览状态">
+                <button id="preview-cover" type="button" aria-pressed="true">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m3 3 18 18M9.6 5.3A11.8 11.8 0 0 1 12 5c6.3 0 10 7 10 7s-.9 1.7-2.7 3.5M6.3 6.4A19.5 19.5 0 0 0 2 12s3.7 7 10 7c1.9 0 3.6-.6 5.2-1.5M10 10a3 3 0 0 0 4 4"/>
+                  </svg>
+                  遮挡
+                </button>
+                <button id="preview-reveal" type="button" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  悬停
+                </button>
+              </div>
+            </figcaption>
+          </figure>
+
+          <fieldset id="appearance-form" aria-label="颜色和不透明度" disabled>
+            <div class="palette">
+              <div class="label-row">
+                <label for="mask-color">遮罩颜色</label>
+                <output for="mask-color" id="color-value"></output>
+              </div>
+              <div class="colors" role="group" aria-label="遮罩颜色">
+                <button type="button" data-color="#000000" aria-label="黑色"></button>
+                <button type="button" data-color="#141820" aria-label="墨灰"></button>
+                <button type="button" data-color="#47566e" aria-label="灰蓝"></button>
+                <button type="button" data-color="#29645e" aria-label="松绿"></button>
+                <button type="button" data-color="#d2d5da" aria-label="浅灰"></button>
+                <button type="button" data-color="#ffffff" aria-label="白色"></button>
+                <div class="picker" title="自定义颜色">
+                  <input id="mask-color" aria-label="自定义颜色" type="color" />
+                </div>
+              </div>
+            </div>
+            <div class="setting">
+              <div class="label-row">
+                <label for="mask-opacity">默认不透明度</label>
+                <output id="mask-opacity-value" for="mask-opacity"></output>
+              </div>
+              <input id="mask-opacity" type="range" min="5" max="100" step="1" />
+            </div>
+            <div class="setting">
+              <div class="label-row">
+                <label for="hover-opacity">悬停不透明度</label>
+                <output id="hover-opacity-value" for="hover-opacity"></output>
+              </div>
+              <input id="hover-opacity" type="range" min="0" max="100" step="1" />
+            </div>
+          </fieldset>
+        </div>
+      </section>
+
+      <footer aria-label="键盘操作">
+        <span class="hint"><kbd>Tab</kbd> 聚焦遮罩</span>
+        <span><kbd>方向键</kbd> 移动</span>
+        <span><kbd>Shift</kbd> + <kbd>方向键</kbd> 缩放</span>
+        <span>按住 <kbd>空格</kbd> 核对字幕</span>
+        <span><kbd>Esc</kbd> 隐藏</span>
+      </footer>
     </main>
   </body>
 </html>

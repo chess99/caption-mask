@@ -19,3 +19,18 @@ test("manifest uses MV3 and only the reviewed minimum permissions", async () => 
     open_in_tab: true,
   });
 });
+
+test("action and extension icons are real PNGs at each declared size", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../src/manifest.json", import.meta.url), "utf8"));
+  assert.equal("default_popup" in manifest.action, false);
+  for (const size of [16, 20, 24, 32, 48]) assert.ok(manifest.action.default_icon[size]);
+  for (const size of [16, 32, 48, 128]) assert.ok(manifest.icons[size]);
+  for (const icons of [manifest.icons, manifest.action.default_icon]) {
+    for (const [size, file] of Object.entries(icons)) {
+      const png = await readFile(new URL(`../src/${file}`, import.meta.url));
+      assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+      assert.equal(png.readUInt32BE(16), Number(size));
+      assert.equal(png.readUInt32BE(20), Number(size));
+    }
+  }
+});

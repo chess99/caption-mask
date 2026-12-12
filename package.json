@@ -8,6 +8,7 @@
     "build:pack": "node scripts/build.mjs --pack",
     "buildPack": "pnpm build:pack",
     "clean": "node scripts/clean.mjs",
+    "icons": "node scripts/icons.mjs",
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "pnpm build && node --test tests/browser/*.test.mjs",
     "typecheck": "tsc --noEmit",
