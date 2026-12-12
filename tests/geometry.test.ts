@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  DEFAULT_RECT,
+  LEGACY_DEFAULT_RECT,
   fitRectToViewport,
   moveRect,
   parseStoredRect,
   resizeRect,
+  resolveRect,
+  toRelativeRect,
 } from "../src/geometry";
 
 test("parseStoredRect only accepts finite, positive rectangles", () => {
@@ -16,8 +18,37 @@ test("parseStoredRect only accepts finite, positive rectangles", () => {
     height: 40,
   });
   assert.equal(parseStoredRect(null), null);
-  assert.equal(parseStoredRect({ ...DEFAULT_RECT, width: 0 }), null);
-  assert.equal(parseStoredRect({ ...DEFAULT_RECT, top: Number.NaN }), null);
+  assert.equal(parseStoredRect({ ...LEGACY_DEFAULT_RECT, width: 0 }), null);
+  assert.equal(parseStoredRect({ ...LEGACY_DEFAULT_RECT, top: Number.NaN }), null);
+});
+
+test("a new mask is centered over the lower video area or the window", () => {
+  const frame = { top: 100, left: 20, width: 1000, height: 600 };
+  const expected = { top: 583, left: 100, width: 840, height: 75 };
+  assert.deepEqual(resolveRect(frame, "video", undefined, null), expected);
+  assert.deepEqual(resolveRect(frame, "fullscreen", null, null), expected);
+  assert.deepEqual(resolveRect(frame, "window", null, null), {
+    top: 602, left: 160, width: 720, height: 56,
+  });
+});
+
+test("custom layouts scale with the player and do not snap to its boundaries", () => {
+  const frame = { top: 50, left: 100, width: 800, height: 400 };
+  const rect = { top: 370, left: 60, width: 640, height: 40 };
+  const relative = toRelativeRect(rect, frame);
+  assert.deepEqual(resolveRect(frame, "video", relative, null), rect);
+  assert.deepEqual(resolveRect({ top: 0, left: 60, width: 400, height: 200 }, "video", relative, null),
+    { top: 160, left: 40, width: 320, height: 20 });
+});
+
+test("legacy pixel coordinates survive until reset but never override fullscreen", () => {
+  const frame = { top: 0, left: 0, width: 1200, height: 800 };
+  const legacy = { top: 432, left: 10, width: 480, height: 32 };
+  assert.deepEqual(resolveRect(frame, "video", undefined, legacy), legacy);
+  assert.notDeepEqual(resolveRect(frame, "fullscreen", undefined, legacy), legacy);
+  assert.notDeepEqual(resolveRect(frame, "video", null, legacy), legacy);
+  assert.deepEqual(resolveRect(frame, "video", undefined, LEGACY_DEFAULT_RECT),
+    resolveRect(frame, "video", undefined, null));
 });
 
 test("fitRectToViewport keeps a restored mask reachable", () => {

@@ -10,27 +10,24 @@ export async function openExtension(t, body = "") {
     channel: "chromium",
     headless: true,
     viewport: { width: 1280, height: 800 },
-    args: [
-      "--enable-unsafe-extension-debugging",
-      `--disable-extensions-except=${dist}`,
-      `--load-extension=${dist}`,
-    ],
+    ignoreDefaultArgs: ["--disable-extensions"],
+    args: ["--enable-unsafe-extension-debugging"],
   });
   t.after(() => context.close());
+  const browser = await context.browser().newBrowserCDPSession();
+  const { id } = await browser.send("Extensions.loadUnpacked", { path: dist });
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
-  const id = new URL(worker.url()).host;
   const page = context.pages()[0];
   page.setDefaultTimeout(5000);
   await page.route("https://mask.test/**", (route) =>
     route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8">${body}` }),
   );
   await page.goto("https://mask.test/watch");
-  const browser = await context.browser().newBrowserCDPSession();
   const { targetInfos } = await browser.send("Target.getTargets", { filter: [{ type: "tab" }] });
   const { targetId } = targetInfos.find((target) => target.url === page.url());
   assert.equal(await worker.evaluate(() => chrome.action.onClicked.hasListeners()), true);
 
   const click = () => browser.send("Extensions.triggerAction", { id, targetId });
   const host = page.locator("#caption-mask-extension-root");
-  return { context, page, worker, id, click, host };
+  return { context, page, worker, id, click, host, browser };
 }

@@ -7,9 +7,9 @@ export interface AppearanceSettings {
 export const APPEARANCE_STORAGE_KEY = "captionMask.appearance.v1";
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
-  color: "#3f3f3f",
-  opacity: 0.96,
-  hoverOpacity: 0.25,
+  color: "#141820",
+  opacity: 1,
+  hoverOpacity: 0.1,
 };
 
 function normalizedOpacity(value: unknown, fallback: number): number {

@@ -1,263 +1,171 @@
 import {
   fitRectToViewport,
-  moveRect,
-  resizeRect,
+  resolveRect,
+  toRelativeRect,
+  type LayoutMode,
+  type Layouts,
   type MaskRect,
-  type ViewportSize,
 } from "./geometry";
-import {
-  colorWithOpacity,
-  type AppearanceSettings,
-} from "./settings";
+import { bindControls } from "./controls";
+import { watchPlayer, type PlayerFrame } from "./player";
+import { colorWithOpacity, type AppearanceSettings } from "./settings";
+import styles from "./mask.css";
 
 const HOST_ID = "caption-mask-extension-root";
 
+// 更新扩展会替换隔离环境，但原页面仍可能留有旧版本创建的 DOM。
+export function removeStaleMask(): boolean {
+  const node = document.getElementById(HOST_ID);
+  const shadow = node?.shadowRoot;
+  if (!node || !shadow?.querySelector(".mask > .resize-handle")) return false;
+  const isLegacy = node.getAttribute("role") === "presentation" && shadow.querySelector(".settings-button");
+  if (node.dataset.captionMask !== chrome.runtime.id && !isLegacy) return false;
+  const visible = !node.hidden && node.getClientRects().length > 0;
+  node.dispatchEvent(new Event("caption-mask:dispose"));
+  node.remove();
+  return visible;
+}
+
 export interface MountedMask {
   destroy(): void;
+  isVisible(): boolean;
   setAppearance(settings: AppearanceSettings): void;
-  host: HTMLElement;
 }
 
-const styles = `
-  :host {
-    all: initial;
-  }
-
-  .mask {
-    position: absolute;
-    inset: 0;
-    box-sizing: border-box;
-    overflow: hidden;
-    cursor: move;
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    border-radius: 5px;
-    background: var(--caption-mask-background, rgba(63, 63, 63, 0.96));
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-    transition: background-color 160ms ease;
-    touch-action: none;
-    user-select: none;
-  }
-
-  .mask:hover {
-    background: var(--caption-mask-hover-background, rgba(63, 63, 63, 0.25));
-  }
-
-  .settings-button {
-    position: absolute;
-    top: 3px;
-    right: 4px;
-    display: grid;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    place-items: center;
-    border: 0;
-    border-radius: 5px;
-    opacity: 0;
-    background: rgba(0, 0, 0, 0.5);
-    color: rgba(255, 255, 255, 0.94);
-    cursor: pointer;
-    font: 14px/1 ui-sans-serif, system-ui, sans-serif;
-    pointer-events: none;
-    transition: opacity 120ms ease, background-color 120ms ease;
-  }
-
-  .mask:hover .settings-button,
-  .settings-button:focus-visible {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .settings-button:hover {
-    background: rgba(0, 0, 0, 0.75);
-  }
-
-  .settings-button:focus-visible {
-    outline: 2px solid white;
-    outline-offset: 1px;
-  }
-
-  .resize-handle {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 18px;
-    height: 18px;
-    cursor: se-resize;
-    touch-action: none;
-  }
-
-  .resize-handle::after {
-    content: "";
-    position: absolute;
-    right: 3px;
-    bottom: 3px;
-    width: 8px;
-    height: 8px;
-    border-right: 2px solid rgba(255, 255, 255, 0.86);
-    border-bottom: 2px solid rgba(255, 255, 255, 0.86);
-    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8));
-  }
-`;
-
-function getViewport(): ViewportSize {
-  return {
-    width: document.documentElement.clientWidth || window.innerWidth,
-    height: document.documentElement.clientHeight || window.innerHeight,
-  };
+interface MaskOptions {
+  layouts: Layouts;
+  legacy: MaskRect | null;
+  appearance: AppearanceSettings;
+  saveLayout(mode: LayoutMode, rect: MaskRect | null): void;
+  close(): void;
 }
 
-function rectFromElement(element: HTMLElement): MaskRect {
-  const rect = element.getBoundingClientRect();
-  return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+function tool(label: string, path: string, action: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "18");
+  svg.setAttribute("height", "18");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const glyph = document.createElementNS(svg.namespaceURI, "path");
+  glyph.setAttribute("d", path);
+  glyph.setAttribute("stroke", "currentColor");
+  glyph.setAttribute("stroke-width", "2");
+  glyph.setAttribute("stroke-linecap", "round");
+  glyph.setAttribute("stroke-linejoin", "round");
+  glyph.setAttribute("fill", "none");
+  svg.append(glyph);
+  button.append(svg);
+  button.addEventListener("pointerdown", (event) => event.preventDefault());
+  button.addEventListener("click", action);
+  return button;
 }
 
-function applyRect(element: HTMLElement, rect: MaskRect): void {
-  element.style.top = `${Math.round(rect.top)}px`;
-  element.style.left = `${Math.round(rect.left)}px`;
-  element.style.width = `${Math.round(rect.width)}px`;
-  element.style.height = `${Math.round(rect.height)}px`;
-}
-
-function applyAppearance(element: HTMLElement, settings: AppearanceSettings): void {
-  element.style.setProperty(
-    "--caption-mask-background",
-    colorWithOpacity(settings.color, settings.opacity),
-  );
-  element.style.setProperty(
-    "--caption-mask-hover-background",
-    colorWithOpacity(settings.color, settings.hoverOpacity),
-  );
-}
-
-export function mountMask(
-  rect: MaskRect,
-  appearance: AppearanceSettings,
-  saveRect: (rect: MaskRect) => void,
-): MountedMask {
+export function mountMask(options: MaskOptions): MountedMask {
+  const { layouts, legacy, saveLayout, close } = options;
+  const lifetime = new AbortController();
   const host = document.createElement("div");
   host.id = HOST_ID;
-  host.setAttribute("role", "presentation");
-  Object.assign(host.style, {
-    position: "fixed",
-    zIndex: "2147483647",
-    display: "block",
-    margin: "0",
-    padding: "0",
-    border: "0",
-    boxSizing: "border-box",
-  });
-  applyRect(host, fitRectToViewport(rect, getViewport()));
-
+  host.dataset.captionMask = chrome.runtime.id;
+  host.addEventListener("caption-mask:dispose", () => lifetime.abort(), { signal: lifetime.signal });
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = styles;
+
+  const surface = document.createElement("div");
+  surface.className = "surface";
   const mask = document.createElement("div");
   mask.className = "mask";
-  applyAppearance(mask, appearance);
-  mask.setAttribute("aria-label", "字幕遮罩，可拖动");
-  const settingsButton = document.createElement("button");
-  settingsButton.className = "settings-button";
-  settingsButton.type = "button";
-  settingsButton.title = "打开 Caption Mask 设置";
-  settingsButton.setAttribute("aria-label", "打开 Caption Mask 设置");
-  settingsButton.textContent = "⚙";
-  const resizeHandle = document.createElement("div");
-  resizeHandle.className = "resize-handle";
-  resizeHandle.setAttribute("aria-label", "调整字幕遮罩大小");
-  mask.append(settingsButton, resizeHandle);
-  shadow.append(style, mask);
+  mask.tabIndex = 0;
+  mask.setAttribute("role", "group");
+  mask.setAttribute("aria-label", "字幕遮罩");
+  mask.setAttribute("aria-describedby", "controls");
+  const instructions = document.createElement("span");
+  instructions.id = "controls";
+  instructions.hidden = true;
+  instructions.textContent = "方向键移动，Shift 加方向键调整大小，按住空格查看字幕，Esc 隐藏。";
+  const handle = document.createElement("span");
+  handle.className = "resize-handle";
+  handle.setAttribute("aria-hidden", "true");
+  mask.append(handle);
 
-  let destroyed = false;
-  let removePointerListeners: (() => void) | undefined;
+  const tools = document.createElement("div");
+  tools.className = "tools";
+  const rail = document.createElement("div");
+  rail.className = "rail";
+  rail.append(
+    tool("重新对齐", "M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M7 15h10", reset),
+    tool("外观设置", "M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0m8 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0", () => {
+      void chrome.runtime.sendMessage({ type: "caption-mask:open-options" });
+    }),
+    tool("隐藏遮罩", "m6 6 12 12M18 6 6 18", close),
+  );
+  tools.append(rail);
+  surface.append(mask, tools);
+  shadow.append(style, instructions, surface);
 
-  const appendToCurrentRoot = (): void => {
-    const root = document.fullscreenElement ?? document.documentElement;
-    root.append(host);
-  };
+  function setAppearance(settings: AppearanceSettings): void {
+    mask.style.setProperty("--cm-background", colorWithOpacity(settings.color, settings.opacity));
+    mask.style.setProperty("--cm-reveal", colorWithOpacity(settings.color, settings.hoverOpacity));
+  }
+  setAppearance(options.appearance);
 
-  const startPointerOperation = (
-    event: PointerEvent,
-    operation: "move" | "resize",
-  ): void => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
+  let frame: PlayerFrame;
+  let rect: MaskRect;
 
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const startRect = rectFromElement(host);
+  function paint(next: MaskRect): void {
+    rect = fitRectToViewport(next, frame.viewport);
+    const { top, left, width, height } = rect;
+    host.style.setProperty("--cm-top", `${Math.round(top)}px`);
+    host.style.setProperty("--cm-left", `${Math.round(left)}px`);
+    host.style.setProperty("--cm-width", `${Math.round(width)}px`);
+    host.style.setProperty("--cm-height", `${Math.round(height)}px`);
+    surface.dataset.dock = top >= 46 ? "above" : top + height + 46 <= frame.viewport.height ? "below" : "inside";
+  }
 
-    const onPointerMove = (moveEvent: PointerEvent): void => {
-      const deltaX = moveEvent.clientX - startX;
-      const deltaY = moveEvent.clientY - startY;
-      const nextRect =
-        operation === "move"
-          ? moveRect(startRect, deltaX, deltaY, getViewport())
-          : resizeRect(startRect, deltaX, deltaY, getViewport());
-      applyRect(host, nextRect);
-    };
+  function restore(): void {
+    paint(resolveRect(frame.bounds, frame.mode, layouts[frame.mode], legacy));
+  }
 
-    const stop = (): void => {
-      window.removeEventListener("pointermove", onPointerMove, true);
-      window.removeEventListener("pointerup", stop, true);
-      window.removeEventListener("pointercancel", stop, true);
-      removePointerListeners = undefined;
-      if (!destroyed) saveRect(rectFromElement(host));
-    };
+  function commit(): void {
+    const relative = toRelativeRect(rect, frame.bounds);
+    layouts[frame.mode] = relative;
+    saveLayout(frame.mode, relative);
+  }
 
-    removePointerListeners?.();
-    removePointerListeners = stop;
-    window.addEventListener("pointermove", onPointerMove, true);
-    window.addEventListener("pointerup", stop, true);
-    window.addEventListener("pointercancel", stop, true);
-  };
+  function reset(): void {
+    selectPlayer();
+    layouts[frame.mode] = null;
+    saveLayout(frame.mode, null);
+    restore();
+  }
 
-  const onMaskPointerDown = (event: PointerEvent): void => {
-    if (event.target === resizeHandle || event.target === settingsButton) return;
-    startPointerOperation(event, "move");
-  };
-  const onResizePointerDown = (event: PointerEvent): void => {
-    startPointerOperation(event, "resize");
-  };
-  const onFullscreenChange = (): void => {
-    if (destroyed) return;
-    appendToCurrentRoot();
-    applyRect(host, fitRectToViewport(rectFromElement(host), getViewport()));
-  };
-  const onWindowResize = (): void => {
-    if (destroyed) return;
-    applyRect(host, fitRectToViewport(rectFromElement(host), getViewport()));
-  };
-  const onSettingsPointerDown = (event: PointerEvent): void => {
-    event.stopPropagation();
-  };
-  const onSettingsClick = (event: MouseEvent): void => {
-    event.stopPropagation();
-    void chrome.runtime.sendMessage({ type: "caption-mask:open-options" });
-  };
+  const controls = bindControls({
+    signal: lifetime.signal,
+    surface,
+    mask,
+    handle,
+    getRect: () => rect,
+    getViewport: () => frame.viewport,
+    paint,
+    commit,
+    close,
+  });
 
-  mask.addEventListener("pointerdown", onMaskPointerDown);
-  resizeHandle.addEventListener("pointerdown", onResizePointerDown);
-  settingsButton.addEventListener("pointerdown", onSettingsPointerDown);
-  settingsButton.addEventListener("click", onSettingsClick);
-  document.addEventListener("fullscreenchange", onFullscreenChange);
-  window.addEventListener("resize", onWindowResize);
-  appendToCurrentRoot();
+  const selectPlayer = watchPlayer(host, lifetime.signal, (next) => {
+    if (frame?.mode !== next.mode) controls.cancel();
+    frame = next;
+    if (!controls.dragging()) restore();
+  });
 
   return {
-    host,
-    setAppearance: (settings) => applyAppearance(mask, settings),
+    isVisible: () => host.isConnected && !host.hidden,
+    setAppearance,
     destroy(): void {
-      if (destroyed) return;
-      destroyed = true;
-      removePointerListeners?.();
-      mask.removeEventListener("pointerdown", onMaskPointerDown);
-      resizeHandle.removeEventListener("pointerdown", onResizePointerDown);
-      settingsButton.removeEventListener("pointerdown", onSettingsPointerDown);
-      settingsButton.removeEventListener("click", onSettingsClick);
-      document.removeEventListener("fullscreenchange", onFullscreenChange);
-      window.removeEventListener("resize", onWindowResize);
+      lifetime.abort();
       host.remove();
     },
   };

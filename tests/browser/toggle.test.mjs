@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import test from "node:test";
 import { openExtension } from "./extension.mjs";
 
@@ -108,5 +109,25 @@ test("a late storage response cannot reopen a mask cancelled during initializati
   await host.evaluate((node) => node.remove());
   await click();
   await host.waitFor();
+  assert.equal(await host.count(), 1);
+});
+
+test("the first click after extension replacement hides the old mask instead of stacking a second one", async (t) => {
+  const { context, browser, id, click, host, page } = await openExtension(t, "<div id='player'></div>");
+  await click();
+  await host.waitFor();
+  // 在专用空白配置里替换测试扩展，页面和遗留宿主都保留。
+  await browser.send("Extensions.uninstall", { id });
+  const loaded = context.waitForEvent("serviceworker");
+  await browser.send("Extensions.loadUnpacked", { path: path.resolve("dist") });
+  const replacement = await loaded;
+  assert.equal(await replacement.evaluate(() => chrome.action.onClicked.hasListeners()), true);
+  assert.equal(await host.count(), 1);
+  await click();
+  await host.waitFor({ state: "detached" });
+  await click();
+  await host.waitFor();
+  await page.locator("#player").evaluate((el) => el.requestFullscreen());
+  await paint(page);
   assert.equal(await host.count(), 1);
 });

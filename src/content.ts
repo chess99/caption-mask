@@ -1,8 +1,14 @@
-import { DEFAULT_RECT, parseStoredRect, type MaskRect } from "./geometry";
-import { mountMask, type MountedMask } from "./mask";
+import { parseStoredRect, type LayoutMode, type Layouts, type MaskRect } from "./geometry";
+import { mountMask, removeStaleMask, type MountedMask } from "./mask";
 import { APPEARANCE_STORAGE_KEY, parseAppearanceSettings, type AppearanceSettings } from "./settings";
 
-const RECT_KEY = "captionMask.rect.v1";
+const LEGACY_KEY = "captionMask.rect.v1";
+const LAYOUT_KEYS = {
+  window: "captionMask.layout.window.v1",
+  video: "captionMask.layout.video.v1",
+  fullscreen: "captionMask.layout.fullscreen.v1",
+};
+const modes = Object.keys(LAYOUT_KEYS) as LayoutMode[];
 
 declare global {
   interface Window {
@@ -20,15 +26,17 @@ function readLegacyRect(): MaskRect | null {
 }
 
 function createController() {
-  let visible = false;
+  let visible = removeStaleMask();
   let framePending = false;
   let mask: MountedMask | undefined;
-  let rect: MaskRect | undefined;
+  const layouts: Layouts = { window: undefined, video: undefined, fullscreen: undefined };
+  let legacy: MaskRect | null = null;
   let appearance: AppearanceSettings | undefined;
+  let ready = false;
 
-  function saveRect(next: MaskRect): void {
-    rect = next;
-    chrome.storage.local.set({ [RECT_KEY]: next });
+  function saveLayout(mode: LayoutMode, relative: MaskRect | null): void {
+    layouts[mode] = relative;
+    chrome.storage.local.set({ [LAYOUT_KEYS[mode]]: relative });
   }
 
   // 点击同步改变意图。等首屏数据齐备后，每帧只提交一次最终状态。
@@ -37,51 +45,63 @@ function createController() {
     if (!visible) {
       mask?.destroy();
       mask = undefined;
-    } else if (rect && appearance && !mask) {
-      mask = mountMask(rect, appearance, saveRect);
+    } else if (appearance && !mask) {
+      mask = mountMask({
+        layouts: { ...layouts },
+        legacy,
+        appearance,
+        saveLayout,
+        close: () => setVisible(false),
+      });
     }
   }
 
-  function scheduleRender(): void {
-    if (framePending || !rect || !appearance) return;
+  function setVisible(next: boolean): void {
+    visible = next;
+    if (framePending || !ready) return;
     framePending = true;
     requestAnimationFrame(render);
   }
 
-  // 每个文档只读一次。其他标签页的布局在下次显示时生效，外观立即同步。
+  // 其他标签页的布局在下次显示时生效，外观立即同步。
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
-    if (changes[RECT_KEY]) {
-      rect = parseStoredRect(changes[RECT_KEY].newValue) ?? DEFAULT_RECT;
+    for (const mode of modes) {
+      const change = changes[LAYOUT_KEYS[mode]];
+      if (change) layouts[mode] = parseStoredRect(change.newValue);
     }
     if (changes[APPEARANCE_STORAGE_KEY]) {
       appearance = parseAppearanceSettings(changes[APPEARANCE_STORAGE_KEY].newValue);
       mask?.setAppearance(appearance);
     }
   });
-  chrome.storage.local.get([RECT_KEY, APPEARANCE_STORAGE_KEY], (items) => {
+  const keys = [LEGACY_KEY, APPEARANCE_STORAGE_KEY, ...Object.values(LAYOUT_KEYS)];
+  chrome.storage.local.get(keys, (items) => {
     const readFailed = !!chrome.runtime.lastError;
     const stored = readFailed ? {} : items;
-    rect ??= parseStoredRect(stored[RECT_KEY]) ?? undefined;
-    if (!rect) {
-      const legacy = readLegacyRect();
-      rect = legacy ?? DEFAULT_RECT;
-      if (legacy && !readFailed) saveRect(legacy);
+    for (const mode of modes) {
+      const key = LAYOUT_KEYS[mode];
+      if (layouts[mode] === undefined && key in stored) layouts[mode] = parseStoredRect(stored[key]);
+    }
+    legacy = parseStoredRect(stored[LEGACY_KEY]);
+    if (!legacy && layouts.video === undefined && layouts.window === undefined) {
+      legacy = readLegacyRect();
+      if (legacy && !readFailed) chrome.storage.local.set({ [LEGACY_KEY]: legacy });
     }
     appearance ??= parseAppearanceSettings(stored[APPEARANCE_STORAGE_KEY]);
-    scheduleRender();
+    ready = true;
+    setVisible(visible);
   });
 
   return {
     toggle(): void {
-      // 页面框架可能在导航时移除了宿主节点，此时一次点击即可重新打开。
-      if (mask && !mask.host.isConnected) {
+      // 页面切换或播放器滚出视口后，一次点击即可重新定位。
+      if (mask && !mask.isVisible()) {
         mask.destroy();
         mask = undefined;
         visible = false;
       }
-      visible = !visible;
-      scheduleRender();
+      setVisible(!visible);
     },
   };
 }

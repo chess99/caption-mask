@@ -20,6 +20,7 @@ await build({
   },
   outdir: outDir,
   bundle: true,
+  loader: { ".css": "text" },
   format: "iife",
   platform: "browser",
   target: "chrome95",

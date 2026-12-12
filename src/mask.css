@@ -1,0 +1,148 @@
+:host {
+  all: initial !important;
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  display: block !important;
+  box-sizing: border-box !important;
+  top: var(--cm-top) !important;
+  left: var(--cm-left) !important;
+  width: var(--cm-width) !important;
+  height: var(--cm-height) !important;
+  direction: ltr !important;
+  color-scheme: dark !important;
+}
+
+:host([hidden]) {
+  display: none !important;
+}
+
+:host::backdrop {
+  pointer-events: none !important;
+  background: transparent !important;
+}
+
+.surface,
+.mask {
+  position: absolute;
+  inset: 0;
+  user-select: none;
+  touch-action: none;
+}
+
+.mask {
+  cursor: grab;
+  border-radius: 5px;
+  background: var(--cm-background);
+}
+
+.peeking .mask,
+.reading .mask {
+  background: var(--cm-reveal);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .peeking .mask {
+    transition: background-color 90ms ease-out 80ms;
+  }
+}
+
+.peeking .mask,
+.dragging .mask {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 65%), 0 0 0 1px rgb(0 0 0 / 30%);
+}
+
+.dragging .mask {
+  cursor: grabbing;
+}
+
+.resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  height: 24px;
+  cursor: se-resize;
+  opacity: 0;
+}
+
+.resize-handle::after {
+  content: "";
+  position: absolute;
+  inset: 6px 4px 4px 6px;
+  background: linear-gradient(135deg, transparent 42%, white 42% 52%, transparent 52% 66%, white 66% 76%, transparent 76%);
+  filter: drop-shadow(0 1px 1px black);
+}
+
+.tools {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  padding-bottom: 6px;
+  visibility: hidden;
+  /* 从长条中间斜向移入工具栏时，允许指针短暂越过空隙。 */
+  transition: visibility 0s 280ms;
+}
+
+[data-dock="below"] .tools {
+  top: 100%;
+  bottom: auto;
+  padding: 6px 0 0;
+}
+
+[data-dock="inside"] .tools {
+  top: 0;
+  bottom: auto;
+  padding: 4px;
+}
+
+.surface:not(.native):not(.dragging):is(.peeking, :focus-within) .tools,
+.surface:not(.native):not(.dragging) .tools:hover {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.dragging .tools,
+.native .tools {
+  transition: none;
+}
+
+.surface:is(.peeking, .dragging, :focus-within) .resize-handle {
+  opacity: 1;
+}
+
+.rail {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #19202c;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 18%), 0 3px 14px rgb(0 0 0 / 35%);
+}
+
+button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #394555;
+}
+
+button:active {
+  background: #4a5769;
+}
+
+button:focus-visible,
+.mask:focus-visible {
+  outline: 2px solid #73f3d0;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px #142e35;
+}
