@@ -80,7 +80,7 @@ No. 扩展的全部 JavaScript 都包含在提交的安装包中，不下载或�
 2. 如果 Dashboard 允许提交更新，优先复用旧条目，以保留原 ID 和历史用户；如果显示永久移除且不允许更新，再创建新条目。
 3. 运行 `pnpm verify` 和 `pnpm test:browser`，上传 `dist-pack/caption-mask-<version>.zip`。
 4. 从 [1280×800 实机截图](screenshots/) 选择商店素材。建议依次使用 [遮挡](screenshots/covered.jpg)、[核对](screenshots/revealed.jpg) 和 [外观设置](screenshots/options-light.jpg)。截图来自加载安装包的 Chromium，测试视频由本地示例画面叠加字幕生成。
-5. 使用 `src/icons/icon128.png` 作为商店图标，确认工具栏图标在浅色、深色背景和不同系统缩放下都能辨认。
+5. 商店详情使用 [128 像素图标](store/icon128.png)，有效图形为 96×96，四边各留 16 像素透明边距。推荐位使用 [440×280 小图](store/promo-440.png) 和 [1400×560 横图](store/promo-1400.png)。修改矢量源文件后运行 `pnpm icons`，再按[商店图片规范](https://developer.chrome.com/docs/webstore/images)核对尺寸。宣传图只用于商店，不随扩展安装。
 6. 填写上面的单一用途、权限理由、远程代码和数据使用说明。
 7. 填写公开隐私政策 URL，确认文案、Dashboard 隐私字段和扩展实际行为完全一致。
 8. 在全新 Chrome 配置中加载 `dist`，至少检查普通网页、一个视频站点、网页全屏、刷新后恢复位置、`Alt+M` 和卸载重装。
