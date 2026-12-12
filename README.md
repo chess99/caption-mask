@@ -36,10 +36,13 @@ pnpm verify
 ```bash
 pnpm build        # 生成 dist/
 pnpm build:pack   # 生成商店上传用 zip
-pnpm test         # 运行位置和尺寸计算测试
+pnpm test         # 运行单元测试
+pnpm test:browser # 在临时 Chromium 配置中测试真实扩展动作
 pnpm typecheck    # TypeScript 类型检查
 pnpm clean        # 删除构建产物
 ```
+
+首次运行浏览器测试前，执行 `pnpm exec playwright-core install chromium`。测试使用本地模拟网页，加载与发布包相同的 `dist`，无需修改浏览器日常配置或增加权限。
 
 在 `chrome://extensions` 打开“开发者模式”，选择“加载已解压的扩展程序”，然后选中 `dist` 目录即可本地试用。Chrome 内部页面、Chrome 应用商店页面和其他扩展页面不允许扩展注入，这是浏览器本身的限制。
 
@@ -54,14 +57,15 @@ pnpm clean        # 删除构建产物
 ```text
 src/
 ├── background.ts      # 响应图标与快捷键，注入遮罩
-├── content.ts         # 遮罩 UI、拖动、缩放、全屏与持久化
+├── content.ts         # 当前文档的显隐状态与本地存储同步
+├── mask.ts            # 遮罩 UI、拖动、缩放与全屏
 ├── geometry.ts        # 可测试的位置和尺寸计算
 ├── settings.ts        # 外观设置模型与存储
 ├── options/           # 设置页
 ├── icons/
 └── manifest.json
 scripts/               # 构建与打包
-tests/                 # 单元测试
+tests/                 # 单元测试和浏览器回归测试
 docs/                  # 发布与隐私文档
 ```
 

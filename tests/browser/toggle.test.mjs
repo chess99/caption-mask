@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { openExtension } from "./extension.mjs";
+
+const rect = { left: 150, top: 630, width: 680, height: 57 };
+const appearance = { color: "#153466", opacity: 1, hoverOpacity: 0.19 };
+
+test("the first frame of every reveal uses the saved position and appearance", async (t) => {
+  const { page, worker, click, host } = await openExtension(t);
+  await worker.evaluate((settings) => chrome.storage.local.set(settings), {
+    "captionMask.rect.v1": rect,
+    "captionMask.appearance.v1": appearance,
+  });
+  await page.evaluate(() => {
+    window.mounts = [];
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.id !== "caption-mask-extension-root") continue;
+          const { top, left, width, height } = node.getBoundingClientRect();
+          const mask = node.shadowRoot.querySelector(".mask");
+          window.mounts.push({ top, left, width, height, color: getComputedStyle(mask).backgroundColor });
+        }
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  });
+  for (let i = 0; i < 3; i++) {
+    await click();
+    await host.waitFor({ state: "visible" });
+    await click();
+    await host.waitFor({ state: "detached" });
+  }
+  assert.deepEqual(
+    await page.evaluate(() => window.mounts),
+    Array(3).fill({ ...rect, color: "rgb(21, 52, 102)" }),
+  );
+});
+
+async function trackInjections(worker) {
+  // 等待每次实际注入完成，避免把点击前本来就符合的状态当作测试结果。
+  await worker.evaluate(() => {
+    self.injections = 0;
+    const inject = chrome.scripting.executeScript.bind(chrome.scripting);
+    chrome.scripting.executeScript = async (...args) => {
+      const result = await inject(...args);
+      self.injections++;
+      return result;
+    };
+  });
+  return (expected) => worker.evaluate(async (count) => {
+    const deadline = Date.now() + 5000;
+    while (self.injections < count && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    if (self.injections !== count) throw new Error(`Expected ${count}, got ${self.injections}`);
+  }, expected);
+}
+
+function paint(page) {
+  return page.evaluate(() => new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+  ));
+}
+
+test("rapid toolbar actions settle by parity with at most one mask", async (t) => {
+  const { page, worker, click, host } = await openExtension(t);
+  const injected = await trackInjections(worker);
+  let total = 0;
+  for (const count of [2, 5, 14, 20, 29, 33, 6, 16, 8, 39, 20, 31, 20]) {
+    await Promise.all(Array.from({ length: count }, click));
+    total += count;
+    await injected(total);
+    await paint(page);
+    assert.equal(await host.count(), total % 2, `after ${total} clicks`);
+  }
+});
+
+test("a late storage response cannot reopen a mask cancelled during initialization", async (t) => {
+  const { page, worker, click, host } = await openExtension(t);
+  await click();
+  await host.waitFor();
+  await page.reload();
+  // 保留同源 activeTab 授权，在新文档的隔离环境中暂缓第一次存储响应。
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        const get = chrome.storage.local.get.bind(chrome.storage.local);
+        chrome.storage.local.get = (...args) => {
+          document.addEventListener("release-storage", () => get(...args), { once: true });
+        };
+      },
+    });
+  });
+  const injected = await trackInjections(worker);
+  await click();
+  await injected(1);
+  await paint(page);
+  assert.equal(await host.count(), 0);
+  await click();
+  await injected(2);
+  await page.evaluate(() => document.dispatchEvent(new Event("release-storage")));
+  await paint(page);
+  assert.equal(await host.count(), 0);
+  await click();
+  await host.waitFor();
+  await host.evaluate((node) => node.remove());
+  await click();
+  await host.waitFor();
+  assert.equal(await host.count(), 1);
+});

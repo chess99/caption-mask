@@ -66,18 +66,3 @@ export function saveAppearanceSettings(settings: AppearanceSettings): Promise<vo
     );
   });
 }
-
-export function subscribeToAppearance(
-  listener: (settings: AppearanceSettings) => void,
-): () => void {
-  const onChanged = (
-    changes: Record<string, chrome.storage.StorageChange>,
-    areaName: string,
-  ): void => {
-    if (areaName !== "local" || !changes[APPEARANCE_STORAGE_KEY]) return;
-    listener(parseAppearanceSettings(changes[APPEARANCE_STORAGE_KEY].newValue));
-  };
-
-  chrome.storage.onChanged.addListener(onChanged);
-  return () => chrome.storage.onChanged.removeListener(onChanged);
-}

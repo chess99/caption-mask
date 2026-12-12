@@ -20,6 +20,9 @@ importers:
       fflate:
         specifier: ^0.8.2
         version: 0.8.3
+      playwright-core:
+        specifier: 1.61.1
+        version: 1.61.1
       tsx:
         specifier: ^4.19.2
         version: 4.23.12
@@ -213,6 +216,11 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
+  playwright-core@1.61.1:
+    resolution: {integrity: sha512-h7Qlt6m4REp25qvIdvbDtVmD4LqVXfpRxhORv9L0jzETM05p4fuPJ3dKyuSXQxDSbXnmS79HAgi9589lGSpLkg==}
+    engines: {node: '>=18'}
+    hasBin: true
+
   tsx@4.23.12:
     resolution: {integrity: sha512-FDf4L4sYzKtzWYhU/Xm0AQFdTjdIxNo9ElTf2mxXM6k8YMHXzYUe4yODVaXP4V9uMFbVg8c0qyBccK2OOxb45Q==}
     engines: {node: '>=18.0.0'}
@@ -356,6 +364,8 @@ snapshots:
 
   fsevents@2.3.3:
     optional: true
+
+  playwright-core@1.61.1: {}
 
   tsx@4.23.12:
     dependencies:
