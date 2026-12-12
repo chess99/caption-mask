@@ -1,5 +1,5 @@
 import { parseStoredRect, type LayoutMode, type Layouts, type MaskRect } from "./geometry";
-import { mountMask, removeStaleMask, type MountedMask } from "./mask";
+import { mountMask, removeStaleMasks, type MountedMask } from "./mask";
 import { APPEARANCE_STORAGE_KEY, parseAppearanceSettings, type AppearanceSettings } from "./settings";
 
 const LEGACY_KEY = "captionMask.rect.v1";
@@ -26,7 +26,7 @@ function readLegacyRect(): MaskRect | null {
 }
 
 function createController() {
-  let visible = removeStaleMask();
+  let visible = removeStaleMasks();
   let framePending = false;
   let mask: MountedMask | undefined;
   const layouts: Layouts = { window: undefined, video: undefined, fullscreen: undefined };

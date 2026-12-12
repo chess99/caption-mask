@@ -131,3 +131,99 @@ test("the first click after extension replacement hides the old mask instead of 
   await paint(page);
   assert.equal(await host.count(), 1);
 });
+
+test("clean up multiple legacy masks without touching a page element with the same id", async (t) => {
+  const { page, click, host } = await openExtension(t);
+  await page.evaluate(() => {
+    for (const version of ["page", "1.0", "1.1"]) {
+      const node = document.createElement("div");
+      node.id = "caption-mask-extension-root";
+      node.setAttribute("role", "presentation");
+      node.dataset.version = version;
+      node.style.cssText = "position:fixed;top:500px;left:30px;width:600px;height:45px";
+      const mask = document.createElement("div");
+      mask.className = "mask";
+      const handle = document.createElement("div");
+      handle.className = "resize-handle";
+      if (version !== "page") handle.setAttribute("aria-label", "调整字幕遮罩大小");
+      mask.append(handle);
+      if (version === "1.1") {
+        const settings = document.createElement("button");
+        settings.className = "settings-button";
+        mask.prepend(settings);
+      }
+      node.attachShadow({ mode: "open" }).append(mask);
+      document.documentElement.append(node);
+    }
+  });
+  await click();
+  await page.locator('[data-version="1.0"], [data-version="1.1"]').first().waitFor({ state: "detached" });
+  await paint(page);
+  assert.deepEqual(await host.evaluateAll((list) => list.map((node) => node.dataset.version)), ["page"]);
+  await click();
+  await page.locator("[data-caption-mask]").waitFor();
+  assert.equal(await host.count(), 2);
+});
+
+test("an even burst before paint leaves the original mask untouched", async (t) => {
+  const { page, host, worker, click } = await openExtension(t);
+  await click();
+  await host.waitFor();
+  const original = await host.elementHandle();
+  // 冻结扩展隔离环境的一帧，网页本身和 Chrome 的动作调度照常运行。
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        const request = window.requestAnimationFrame;
+        const callbacks = [];
+        window.requestAnimationFrame = (callback) => callbacks.push(callback);
+        document.addEventListener("release-frame", () => {
+          window.requestAnimationFrame = request;
+          for (const callback of callbacks) requestAnimationFrame(callback);
+        }, { once: true });
+      },
+    });
+  });
+  const injected = await trackInjections(worker);
+  await Promise.all(Array.from({ length: 12 }, click));
+  await injected(12);
+  await page.evaluate(() => document.dispatchEvent(new Event("release-frame")));
+  await paint(page);
+  assert.equal(await original.evaluate((node) => node.isConnected), true);
+  assert.equal(await host.count(), 1);
+});
+
+test("visibility is per document and survives a service worker restart", { timeout: 15000 }, async (t) => {
+  const { context, page, host, click, browser, id } = await openExtension(t);
+  await click();
+  await host.waitFor();
+  const second = await context.newPage();
+  second.setDefaultTimeout(5000);
+  await second.route("https://other.test/**", (route) => route.fulfill({
+    contentType: "text/html",
+    body: "<!doctype html><style>html>div{display:none!important;opacity:0!important}</style>",
+  }));
+  await second.goto("https://other.test/watch");
+  const { targetInfos } = await browser.send("Target.getTargets", { filter: [{ type: "tab" }] });
+  const { targetId } = targetInfos.find((target) => target.url === second.url());
+  const secondHost = second.locator("[data-caption-mask]");
+  assert.equal(await secondHost.count(), 0);
+  await browser.send("Extensions.triggerAction", { id, targetId });
+  await secondHost.waitFor();
+  assert.equal(await secondHost.evaluate((el) => getComputedStyle(el).opacity), "1");
+  await page.bringToFront();
+  const client = await context.newCDPSession(page);
+  await client.send("ServiceWorker.enable");
+  const stopped = new Promise((resolve) => {
+    client.on("ServiceWorker.workerVersionUpdated", ({ versions }) => {
+      if (versions.some((v) => v.runningStatus === "stopped")) resolve();
+    });
+  });
+  await client.send("ServiceWorker.stopAllWorkers");
+  await stopped;
+  await click();
+  await host.waitFor({ state: "detached" });
+  assert.equal(await secondHost.count(), 1);
+});

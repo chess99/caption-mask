@@ -130,7 +130,9 @@ export function bindControls(controls: Controls) {
   function bindFullscreenVideo(): void {
     cancel();
     videoEvents?.abort();
-    native = document.fullscreenElement instanceof HTMLVideoElement ? document.fullscreenElement : null;
+    const fullscreen = document.fullscreenElement;
+    native = fullscreen instanceof HTMLVideoElement && typeof mask.showPopover === "function"
+      ? fullscreen : null;
     surface.classList.toggle("native", !!native);
     if (native) {
       videoEvents = new AbortController();

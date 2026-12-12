@@ -14,15 +14,20 @@ import styles from "./mask.css";
 const HOST_ID = "caption-mask-extension-root";
 
 // 更新扩展会替换隔离环境，但原页面仍可能留有旧版本创建的 DOM。
-export function removeStaleMask(): boolean {
-  const node = document.getElementById(HOST_ID);
-  const shadow = node?.shadowRoot;
-  if (!node || !shadow?.querySelector(".mask > .resize-handle")) return false;
-  const isLegacy = node.getAttribute("role") === "presentation" && shadow.querySelector(".settings-button");
-  if (node.dataset.captionMask !== chrome.runtime.id && !isLegacy) return false;
-  const visible = !node.hidden && node.getClientRects().length > 0;
-  node.dispatchEvent(new Event("caption-mask:dispose"));
-  node.remove();
+export function removeStaleMasks(): boolean {
+  let visible = false;
+  const nodes = document.querySelectorAll<HTMLElement>(`#${HOST_ID}`);
+  for (const node of Array.from(nodes)) {
+    const handle = node.shadowRoot?.querySelector(".mask > .resize-handle");
+    if (!handle) continue;
+    // 1.0 没有设置按钮，1.0 和 1.1 的旧版宿主及缩放柄都有这些标记。
+    const isLegacy = node.getAttribute("role") === "presentation" &&
+      handle.getAttribute("aria-label") === "调整字幕遮罩大小";
+    if (!node.hasAttribute("data-caption-mask") && !isLegacy) continue;
+    if (!node.hidden && node.getClientRects().length) visible = true;
+    node.dispatchEvent(new Event("caption-mask:dispose"));
+    node.remove();
+  }
   return visible;
 }
 
@@ -69,7 +74,7 @@ export function mountMask(options: MaskOptions): MountedMask {
   const lifetime = new AbortController();
   const host = document.createElement("div");
   host.id = HOST_ID;
-  host.dataset.captionMask = chrome.runtime.id;
+  host.setAttribute("data-caption-mask", "");
   host.addEventListener("caption-mask:dispose", () => lifetime.abort(), { signal: lifetime.signal });
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
