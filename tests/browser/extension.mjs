@@ -4,8 +4,7 @@ import { chromium } from "playwright-core";
 
 // 使用临时用户目录和本地拦截的测试页面，直接调用浏览器的扩展动作。
 // 不给测试版增加网站权限，也不绕过 service worker 调用 content.js。
-export async function openExtension(t, body = "") {
-  const dist = path.resolve("dist");
+export async function openExtension(t, body = "", dist = path.resolve("dist")) {
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium",
     headless: true,

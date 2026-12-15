@@ -1,6 +1,6 @@
 {
   "name": "caption-mask",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A minimal Chrome extension that masks video captions for listening practice.",
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "buildPack": "pnpm build:pack",
     "clean": "node scripts/clean.mjs",
     "icons": "node scripts/icons.mjs",
+    "screenshots": "pnpm build && node scripts/screenshots.mjs",
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "pnpm build && node --test tests/browser/*.test.mjs",
     "typecheck": "tsc --noEmit",

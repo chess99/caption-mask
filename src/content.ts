@@ -1,14 +1,20 @@
 import { parseStoredRect, type LayoutMode, type Layouts, type MaskRect } from "./geometry";
 import { mountMask, removeStaleMasks, type MountedMask } from "./mask";
-import { APPEARANCE_STORAGE_KEY, parseAppearanceSettings, type AppearanceSettings } from "./settings";
+import { SITE_LAYOUT_PREFIX, APPEARANCE_STORAGE_KEY, parseAppearanceSettings, type AppearanceSettings } from "./settings";
 
 const LEGACY_KEY = "captionMask.rect.v1";
-const LAYOUT_KEYS = {
+const OLD_KEYS = {
   window: "captionMask.layout.window.v1",
   video: "captionMask.layout.video.v1",
   fullscreen: "captionMask.layout.fullscreen.v1",
 };
-const modes = Object.keys(LAYOUT_KEYS) as LayoutMode[];
+const modes = Object.keys(OLD_KEYS) as LayoutMode[];
+// 仅在用户调整时写入主机名，不保存路径、参数或访问时间。隐身窗口只在当前文档记忆。
+const site = location.hostname || location.protocol;
+const privateTab = chrome.extension.inIncognitoContext;
+function layoutKey(mode: LayoutMode): string {
+  return `${SITE_LAYOUT_PREFIX}${mode}.${site}`;
+}
 
 declare global {
   interface Window {
@@ -30,13 +36,14 @@ function createController() {
   let framePending = false;
   let mask: MountedMask | undefined;
   const layouts: Layouts = { window: undefined, video: undefined, fullscreen: undefined };
+  const defaults: Layouts = { ...layouts };
   let legacy: MaskRect | null = null;
   let appearance: AppearanceSettings | undefined;
   let ready = false;
 
   function saveLayout(mode: LayoutMode, relative: MaskRect | null): void {
     layouts[mode] = relative;
-    chrome.storage.local.set({ [LAYOUT_KEYS[mode]]: relative });
+    if (!privateTab) chrome.storage.local.set({ [layoutKey(mode)]: relative });
   }
 
   // 点击同步改变意图。等首屏数据齐备后，每帧只提交一次最终状态。
@@ -67,26 +74,32 @@ function createController() {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     for (const mode of modes) {
-      const change = changes[LAYOUT_KEYS[mode]];
-      if (change) layouts[mode] = parseStoredRect(change.newValue);
+      const change = changes[layoutKey(mode)];
+      if (change && !privateTab) {
+        layouts[mode] = change.newValue === undefined ? defaults[mode] : parseStoredRect(change.newValue);
+      }
     }
     if (changes[APPEARANCE_STORAGE_KEY]) {
       appearance = parseAppearanceSettings(changes[APPEARANCE_STORAGE_KEY].newValue);
       mask?.setAppearance(appearance);
     }
   });
-  const keys = [LEGACY_KEY, APPEARANCE_STORAGE_KEY, ...Object.values(LAYOUT_KEYS)];
+  const keys = [LEGACY_KEY, APPEARANCE_STORAGE_KEY, ...Object.values(OLD_KEYS), ...modes.map(layoutKey)];
   chrome.storage.local.get(keys, (items) => {
     const readFailed = !!chrome.runtime.lastError;
     const stored = readFailed ? {} : items;
     for (const mode of modes) {
-      const key = LAYOUT_KEYS[mode];
-      if (layouts[mode] === undefined && key in stored) layouts[mode] = parseStoredRect(stored[key]);
+      const old = OLD_KEYS[mode];
+      const key = layoutKey(mode);
+      if (old in stored) defaults[mode] = parseStoredRect(stored[old]);
+      if (layouts[mode] === undefined) {
+        layouts[mode] = key in stored ? parseStoredRect(stored[key]) : defaults[mode];
+      }
     }
     legacy = parseStoredRect(stored[LEGACY_KEY]);
     if (!legacy && layouts.video === undefined && layouts.window === undefined) {
+      // 旧页面的像素设置只作为本页回退值，不据此创建网站记录。
       legacy = readLegacyRect();
-      if (legacy && !readFailed) chrome.storage.local.set({ [LEGACY_KEY]: legacy });
     }
     appearance ??= parseAppearanceSettings(stored[APPEARANCE_STORAGE_KEY]);
     ready = true;

@@ -119,21 +119,35 @@ export function moveRect(
   );
 }
 
+export type Edge = "n" | "s" | "w" | "e" | "nw" | "ne" | "sw" | "se";
+
+export function resizeEdge(rect: MaskRect, x: number, y: number): Edge | null {
+  const dx = x - rect.left;
+  const dy = y - rect.top;
+  const side = dx < 16 ? "w" : dx >= rect.width - 16 ? "e" : "";
+  const depth = side ? Math.min(16, rect.height / 3) : Math.min(6, rect.height / 4);
+  const vertical = dy < depth ? "n" : dy >= rect.height - depth ? "s" : "";
+  if (vertical && side) return `${vertical}${side}`;
+  if (vertical) return vertical;
+  return dx < 7 ? "w" : dx >= rect.width - 7 ? "e" : null;
+}
+
 export function resizeRect(
   start: MaskRect,
   deltaX: number,
   deltaY: number,
   viewport: ViewportSize,
+  edge: Edge = "se",
 ): MaskRect {
-  const fittedStart = fitRectToViewport(start, viewport);
-  const maximumWidth = Math.max(1, viewport.width - fittedStart.left);
-  const maximumHeight = Math.max(1, viewport.height - fittedStart.top);
-  const minimumWidth = Math.min(MIN_MASK_WIDTH, maximumWidth);
-  const minimumHeight = Math.min(MIN_MASK_HEIGHT, maximumHeight);
-
-  return {
-    ...fittedStart,
-    width: clamp(fittedStart.width + deltaX, minimumWidth, maximumWidth),
-    height: clamp(fittedStart.height + deltaY, minimumHeight, maximumHeight),
-  };
+  const box = fitRectToViewport(start, viewport);
+  let { left, top } = box;
+  let right = left + box.width;
+  let bottom = top + box.height;
+  const minWidth = Math.min(MIN_MASK_WIDTH, box.width);
+  const minHeight = Math.min(MIN_MASK_HEIGHT, box.height);
+  if (edge.includes("w")) left = clamp(left + deltaX, 0, right - minWidth);
+  if (edge.includes("e")) right = clamp(right + deltaX, left + minWidth, viewport.width);
+  if (edge.includes("n")) top = clamp(top + deltaY, 0, bottom - minHeight);
+  if (edge.includes("s")) bottom = clamp(bottom + deltaY, top + minHeight, viewport.height);
+  return { left, top, width: right - left, height: bottom - top };
 }

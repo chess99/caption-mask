@@ -8,7 +8,7 @@ import {
 } from "./geometry";
 import { bindControls } from "./controls";
 import { watchPlayer, type PlayerFrame } from "./player";
-import { colorWithOpacity, type AppearanceSettings } from "./settings";
+import { applyAppearance, type AppearanceSettings } from "./settings";
 import styles from "./mask.css";
 
 const HOST_ID = "caption-mask-extension-root";
@@ -86,12 +86,12 @@ export function mountMask(options: MaskOptions): MountedMask {
   mask.className = "mask";
   mask.tabIndex = 0;
   mask.setAttribute("role", "group");
-  mask.setAttribute("aria-label", "字幕遮罩");
+  mask.setAttribute("aria-label", chrome.i18n.getMessage("mask"));
   mask.setAttribute("aria-describedby", "controls");
   const instructions = document.createElement("span");
   instructions.id = "controls";
   instructions.hidden = true;
-  instructions.textContent = "方向键移动，Shift 加方向键调整大小，按住空格查看字幕，Esc 隐藏。";
+  instructions.textContent = chrome.i18n.getMessage("instructions");
   const handle = document.createElement("span");
   handle.className = "resize-handle";
   handle.setAttribute("aria-hidden", "true");
@@ -102,19 +102,18 @@ export function mountMask(options: MaskOptions): MountedMask {
   const rail = document.createElement("div");
   rail.className = "rail";
   rail.append(
-    tool("重新对齐", "M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M7 15h10", reset),
-    tool("外观设置", "M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0m8 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0", () => {
+    tool(chrome.i18n.getMessage("align"), "M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M7 15h10", reset),
+    tool(chrome.i18n.getMessage("appearance"), "M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0m8 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0", () => {
       void chrome.runtime.sendMessage({ type: "caption-mask:open-options" });
     }),
-    tool("隐藏遮罩", "m6 6 12 12M18 6 6 18", close),
+    tool(chrome.i18n.getMessage("hideMask"), "m6 6 12 12M18 6 6 18", close),
   );
   tools.append(rail);
   surface.append(mask, tools);
   shadow.append(style, instructions, surface);
 
   function setAppearance(settings: AppearanceSettings): void {
-    mask.style.setProperty("--cm-background", colorWithOpacity(settings.color, settings.opacity));
-    mask.style.setProperty("--cm-reveal", colorWithOpacity(settings.color, settings.hoverOpacity));
+    applyAppearance(mask, settings);
   }
   setAppearance(options.appearance);
 
@@ -152,7 +151,6 @@ export function mountMask(options: MaskOptions): MountedMask {
     signal: lifetime.signal,
     surface,
     mask,
-    handle,
     getRect: () => rect,
     getViewport: () => frame.viewport,
     paint,

@@ -100,10 +100,12 @@ test("container and native fullscreen paint above the video and share a separate
   await host.waitFor({ state: "detached" });
   await click();
   await expectBox(host, { ...moved, x: 92, y: 594 });
+  await drag(page, 95, 597, 22, 10);
+  await expectBox(host, { x: 114, y: 604, width: 1053, height: 90 });
   await page.evaluate(() => document.exitFullscreen());
   await expectBox(host, normal);
   assert.deepEqual(await worker.evaluate(async () => Object.keys(await chrome.storage.local.get(null))),
-    ["captionMask.layout.fullscreen.v1"]);
+    ["captionMask.site.fullscreen.mask.test"]);
 });
 
 test("a small window never overwrites the original saved dimensions", async (t) => {
@@ -117,4 +119,60 @@ test("a small window never overwrites the original saved dimensions", async (t) 
   await expectBox(host, { x: 150, y: 630, width: 680, height: 57 });
   assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get(null)),
     { "captionMask.rect.v1": legacy });
+});
+
+test("all eight resize directions work and leave the opposite edges in place", async (t) => {
+  const { page, click, host } = await openExtension(t);
+  await click();
+  await host.waitFor();
+  for (const edge of ["nw", "ne", "sw", "se", "n", "e", "s", "w"]) {
+    const { x, y, width, height } = await host.boundingBox();
+    const west = edge.includes("w"), east = edge.includes("e");
+    const north = edge.includes("n"), south = edge.includes("s");
+    const px = x + (west ? 3 : east ? width - 3 : width / 2);
+    const py = y + (north ? 3 : south ? height - 3 : height / 2);
+    await drag(page, px, py, 8, 6);
+    await expectBox(host, {
+      x: west ? x + 8 : x, y: north ? y + 6 : y,
+      width: width + (west ? -8 : east ? 8 : 0),
+      height: height + (north ? -6 : south ? 6 : 0),
+    });
+  }
+});
+
+test("site adjustments are isolated and fall back to the previous global layout", async (t) => {
+  const { page, click, host, worker } = await openExtension(t);
+  await worker.evaluate(() => chrome.storage.local.set({
+    "captionMask.layout.window.v1": { top: 0.5, left: 0.25, width: 0.5, height: 0.1 },
+  }));
+  const initial = { x: 320, y: 400, width: 640, height: 80 };
+  await click();
+  await expectBox(host, initial);
+  await drag(page, 500, 440, -40, 30);
+  await page.route("https://other.test/**", route => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }));
+  await page.goto("https://other.test/watch");
+  await click();
+  await expectBox(host, initial);
+  await drag(page, 500, 440, 50, -20);
+  await page.goto("https://mask.test/another?video=2");
+  await click();
+  await expectBox(host, { ...initial, x: 280, y: 430 });
+  await host.hover();
+  await host.locator("button").first().click();
+  await page.reload();
+  await click();
+  await expectBox(host, { x: 240, y: 688, width: 800, height: 56 });
+});
+
+test("reading a legacy page rectangle never creates a site record or moves the mask on another site", async (t) => {
+  const { page, worker, click, host } = await openExtension(t);
+  await page.evaluate(() => localStorage.setItem("caption-mask-sizing",
+    JSON.stringify({ left: 150, top: 630, width: 680, height: 57 })));
+  await click();
+  await expectBox(host, { x: 150, y: 630, width: 680, height: 57 });
+  assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get(null)), {});
+  await page.route("https://elsewhere.test/**", route => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }));
+  await page.goto("https://elsewhere.test/");
+  await click();
+  await expectBox(host, { x: 240, y: 688, width: 800, height: 56 });
 });

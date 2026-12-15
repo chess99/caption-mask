@@ -83,7 +83,7 @@ main {
   margin-bottom: 26px;
 }
 
-.brand, .actions, #keys, .switch, footer, footer span {
+.brand, .actions, #keys, .switch, footer, footer > span {
   display: flex;
   align-items: center;
 }
@@ -207,11 +207,12 @@ h1 {
   border-radius: 4px;
 }
 
-.subtitle {
-  bottom: 8%;
+.subtitle, .translation {
+  position: absolute;
+  bottom: 14%;
   left: 10%;
   width: 80%;
-  height: 15%;
+  height: 12%;
   display: grid;
   place-items: center;
   color: #fff;
@@ -222,12 +223,31 @@ h1 {
 
 .preview-mask {
   inset: 0;
-  background: var(--cover, #141820);
+  background: var(--cm-background, #141820);
+  backdrop-filter: var(--cm-filter);
 }
 
 [data-state="reveal"] .preview-mask {
-  background: var(--reveal);
+  background: var(--cm-reveal);
+  backdrop-filter: none;
 }
+
+.translation { bottom: 2%; color: #ffdc70; }
+
+.sites {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-top: 18px;
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+#forget { color: var(--accent); }
+#forget:hover { text-decoration: underline; }
 
 figcaption {
   margin-top: 16px;
@@ -263,7 +283,8 @@ fieldset {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding-block: 4px 18px;
+  gap: 18px;
+  padding-block: 0 6px;
 }
 
 .label-row {
@@ -283,7 +304,7 @@ output {
 }
 
 .palette {
-  padding-bottom: 30px;
+  padding-bottom: 20px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -394,7 +415,7 @@ footer {
   color: var(--muted);
 }
 
-footer span {
+footer > span {
   gap: 6px;
 }
 
@@ -418,7 +439,7 @@ footer span {
   h1 { font-size: 22px; }
   fieldset { gap: 26px; padding-bottom: 0; }
   .colors button, .picker { width: clamp(26px, 7.4vw, 36px); }
-  .subtitle { font-size: clamp(12px, 3.5vw, 18px); }
+  .subtitle, .translation { font-size: clamp(12px, 3.5vw, 18px); }
   .hint { flex-basis: 100%; }
 }
 
@@ -430,8 +451,8 @@ footer span {
   .heading { flex-wrap: wrap; gap: 8px; }
   .actions { gap: 8px; }
   #reset-button { padding: 0 8px; font-size: 13px; }
-  .switch button { padding: 0 10px; }
-  .subtitle { width: 90%; left: 5%; height: 18%; }
+  .switch button { padding: 0 7px; font-size: 13px; }
+  .subtitle, .translation { width: 90%; left: 5%; }
   .label-row { font-size: 14px; }
   footer { gap: 12px 16px; }
 }

@@ -9,7 +9,7 @@ async function openOptions(t) {
   await host.hover();
   const [options] = await Promise.all([
     context.waitForEvent("page", { timeout: 5000 }),
-    host.getByRole("button", { name: "外观设置" }).click(),
+    host.getByRole("button", { name: /外观设置|Mask appearance/ }).click(),
   ]);
   options.setDefaultTimeout(5000);
   await options.waitForURL(`chrome-extension://${id}/options.html`);
@@ -65,7 +65,7 @@ test("failed saves can be retried and a slow write never wins over a newer edit"
   });
   await options.locator("#mask-color").fill("#c0601e");
   await options.locator("#retry").waitFor();
-  assert.equal(await options.locator("#save-status").textContent(), "保存失败");
+  assert.match(await options.locator("#save-status").textContent(), /保存失败|Could not save/);
   await options.evaluate(() => {
     chrome.storage.local.set = (...args) => {
       chrome.storage.local.set = window.write;
@@ -77,7 +77,7 @@ test("failed saves can be retried and a slow write never wins over a newer edit"
   await options.locator("#hover-opacity").press("Home");
   await options.evaluate(() => window.resume());
   await saved(options, { color: "#c0601e", opacity: 0.99, hoverOpacity: 0 });
-  await options.getByText("已保存", { exact: true }).waitFor();
+  await options.getByText(/^(已保存|Saved)$/).waitFor();
   assert.equal(await options.locator("#retry").isVisible(), false);
 });
 
@@ -85,7 +85,7 @@ test("local preview, readable narrow layouts and a working shortcut link", async
   const { options, context } = await openOptions(t);
   await options.locator("#mask-preview img").evaluate((img) => img.decode());
   await options.locator("#keys kbd").first().waitFor();
-  assert.deepEqual(await options.locator("#keys kbd").allTextContents(), ["Alt", "M"]);
+  assert.match((await options.locator("#keys kbd").allTextContents()).join(""), /^(Alt|⌥)M$/);
   for (const width of [320, 375, 768, 1024, 1440]) {
     await options.setViewportSize({ width, height: 800 });
     await options.emulateMedia({ colorScheme: width < 768 ? "dark" : "light" });
@@ -115,6 +115,43 @@ test("local preview, readable narrow layouts and a working shortcut link", async
     chrome.commands.getAll = (callback) => callback([{ name: "_execute_action", shortcut: "" }]);
   });
   await options.bringToFront();
-  await options.getByText("设置快捷键", { exact: true }).waitFor();
+  await options.getByText(/^(设置快捷键|Set shortcut)$/).waitFor();
   assert.equal(await options.locator("#keys kbd").count(), 0);
+});
+
+test("blur is live, clears on hover and survives a reload", async (t) => {
+  const { page, options, host } = await openOptions(t);
+  await options.locator("#blur").click();
+  await options.locator("#blur-strength").press("ArrowRight");
+  await saved(options, { mode: "blur", blur: 11 });
+  const filter = (locator) => locator.evaluate((el) => getComputedStyle(el).backdropFilter);
+  assert.equal(await filter(options.locator(".preview-mask")), "blur(11px)");
+  await options.reload();
+  await options.locator("#appearance-form:enabled").waitFor();
+  assert.equal(await options.locator("#blur-strength").inputValue(), "11");
+  await page.bringToFront();
+  const mask = host.locator(".mask");
+  assert.equal(await filter(mask), "blur(11px)");
+  await host.hover();
+  assert.equal(await filter(mask), "none");
+  await page.mouse.move(10, 10);
+  assert.equal(await filter(mask), "blur(11px)");
+  await options.bringToFront();
+  await options.locator("#solid").click();
+  await saved(options, { mode: "solid", opacity: 1 });
+  assert.equal(await filter(mask), "none");
+});
+
+test("clearing per-site layouts preserves appearance", async (t) => {
+  const { options, worker } = await openOptions(t);
+  await worker.evaluate(() => chrome.storage.local.set({
+    "captionMask.site.window.mask.test": null,
+    "captionMask.site.video.other.test": null,
+    "captionMask.appearance.v1": { mode: "blur" },
+  }));
+  options.once("dialog", (dialog) => dialog.accept());
+  await options.locator("#forget").click();
+  await options.locator("#forget-status").waitFor();
+  assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get(null)),
+    { "captionMask.appearance.v1": { mode: "blur" } });
 });

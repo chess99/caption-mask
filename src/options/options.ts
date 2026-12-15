@@ -1,6 +1,7 @@
 import {
   DEFAULT_APPEARANCE,
-  colorWithOpacity,
+  SITE_LAYOUT_PREFIX,
+  applyAppearance,
   loadAppearanceSettings,
   saveAppearanceSettings,
   type AppearanceSettings,
@@ -12,6 +13,18 @@ function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return node as T;
 }
 
+const message = chrome.i18n.getMessage;
+document.documentElement.lang = chrome.i18n.getUILanguage();
+document.title = message("appearance") + " · Caption Mask";
+document.querySelectorAll<HTMLElement>("[data-text], [data-title], [data-label]").forEach((node) => {
+  const { text, title, label } = node.dataset;
+  if (text) node.textContent = message(text);
+  if (title) node.title = message(title);
+  if (label) node.setAttribute("aria-label", message(label));
+});
+
+let mode: AppearanceSettings["mode"] = "solid";
+const strength = element<HTMLInputElement>("blur-strength");
 const controls = element<HTMLFieldSetElement>("appearance-form");
 const color = element<HTMLInputElement>("mask-color");
 const opacity = element<HTMLInputElement>("mask-opacity");
@@ -27,6 +40,8 @@ const retry = element("retry");
 
 function settingsFromForm(): AppearanceSettings {
   return {
+    mode,
+    blur: Number(strength.value),
     color: color.value,
     opacity: Number(opacity.value) / 100,
     hoverOpacity: Number(hover.value) / 100,
@@ -48,12 +63,16 @@ function selectPreview(reveal: boolean): void {
 
 function render(): void {
   const settings = settingsFromForm();
-  for (const slider of [opacity, hover]) {
-    const percent = `${slider.value}%`;
-    const fraction = (Number(slider.value) - Number(slider.min)) / (100 - Number(slider.min));
+  element("blur-setting").hidden = mode !== "blur";
+  element("solid-setting").hidden = mode !== "solid";
+  element("blur").setAttribute("aria-pressed", String(mode === "blur"));
+  element("solid").setAttribute("aria-pressed", String(mode === "solid"));
+  for (const slider of [opacity, hover, strength]) {
+    const displayValue = slider.value + (slider === strength ? " px" : "%");
+    const fraction = (Number(slider.value) - Number(slider.min)) / (Number(slider.max) - Number(slider.min));
     slider.style.setProperty("--fill", `${fraction * 100}%`);
-    slider.setAttribute("aria-valuetext", percent);
-    element<HTMLOutputElement>(`${slider.id}-value`).value = percent;
+    slider.setAttribute("aria-valuetext", displayValue);
+    element<HTMLOutputElement>(`${slider.id}-value`).value = displayValue;
   }
 
   element<HTMLOutputElement>("color-value").value = settings.color.toUpperCase();
@@ -62,11 +81,12 @@ function render(): void {
   }
   picker.classList.toggle("custom", !swatches.some((button) => button.dataset.color === settings.color));
   picker.style.setProperty("--chosen", settings.color);
-  preview.style.setProperty("--cover", colorWithOpacity(settings.color, settings.opacity));
-  preview.style.setProperty("--reveal", colorWithOpacity(settings.color, settings.hoverOpacity));
+  applyAppearance(preview, settings);
 }
 
 function populate(settings: AppearanceSettings): void {
+  mode = settings.mode;
+  strength.value = String(settings.blur);
   color.value = settings.color;
   opacity.value = String(Math.round(settings.opacity * 100));
   hover.value = String(Math.round(settings.hoverOpacity * 100));
@@ -81,17 +101,17 @@ async function save(): Promise<void> {
   pending = settingsFromForm();
   if (saving) return;
   saving = true;
-  status.textContent = "保存中…";
+  status.textContent = message("saving");
   retry.hidden = true;
   while (pending) {
     const next = pending;
     pending = undefined;
     try {
       await saveAppearanceSettings(next);
-      status.textContent = "已保存";
+      status.textContent = message("saved");
       retry.hidden = true;
     } catch {
-      status.textContent = "保存失败";
+      status.textContent = message("failed");
       retry.hidden = false;
     }
   }
@@ -109,6 +129,27 @@ for (const swatch of swatches) {
     void save();
   });
 }
+for (const style of ["blur", "solid"] as const) {
+  element(style).addEventListener("click", () => {
+    mode = style;
+    selectPreview(false);
+    render();
+    void save();
+  });
+}
+
+element("forget").addEventListener("click", async () => {
+  if (!confirm(message("confirmForget"))) return;
+  const result = element("forget-status");
+  try {
+    const keys = Object.keys(await chrome.storage.local.get(null));
+    await chrome.storage.local.remove(keys.filter((key) => key.startsWith(SITE_LAYOUT_PREFIX)));
+    result.textContent = message("forgot");
+  } catch {
+    result.textContent = message("forgetFailed");
+  }
+});
+
 controls.addEventListener("input", (event) => {
   selectPreview(event.target === hover);
   render();
@@ -136,10 +177,8 @@ function refreshShortcut(): void {
   chrome.commands.getAll((commands) => {
     const shortcut = commands.find((command) => command.name === "_execute_action")?.shortcut;
     shortcutButton.classList.toggle("bound", !!shortcut);
-    shortcutButton.setAttribute("aria-label", shortcut
-      ? `修改显示或隐藏遮罩的快捷键，当前为 ${shortcut}`
-      : "设置显示或隐藏遮罩的快捷键");
-    element("shortcut-label").textContent = shortcut ? "快捷键" : "设置快捷键";
+    shortcutButton.setAttribute("aria-label", [message("shortcutTitle"), shortcut].join(" ").trim());
+    element("shortcut-label").textContent = message(shortcut ? "shortcut" : "setShortcut");
     const keys = element("keys");
     keys.replaceChildren();
     if (!shortcut) return;

@@ -1,10 +1,9 @@
-import { moveRect, resizeRect, type MaskRect, type ViewportSize } from "./geometry";
+import { moveRect, resizeEdge, resizeRect, type Edge, type MaskRect, type ViewportSize } from "./geometry";
 
 interface Controls {
   signal: AbortSignal;
   surface: HTMLElement;
   mask: HTMLElement;
-  handle: HTMLElement;
   getRect(): MaskRect;
   getViewport(): ViewportSize;
   paint(rect: MaskRect): void;
@@ -17,12 +16,12 @@ interface Drag {
   start: MaskRect;
   x: number;
   y: number;
-  resize: boolean;
+  edge: Edge | null;
   moved: boolean;
 }
 
 export function bindControls(controls: Controls) {
-  const { signal, surface, mask, handle, getRect, getViewport, paint, commit, close } = controls;
+  const { signal, surface, mask, getRect, getViewport, paint, commit, close } = controls;
   let drag: Drag | undefined;
   let native: HTMLVideoElement | null = null;
 
@@ -34,6 +33,7 @@ export function bindControls(controls: Controls) {
     if (!drag) return;
     const { start, moved } = drag;
     drag = undefined;
+    mask.style.removeProperty("cursor");
     // 捕获由浏览器在 pointerup / pointercancel 时释放。失焦时提前释放会让
     // 复位后落在遮罩外的 pointerup 合成为一次网页点击。
     surface.classList.remove("dragging", "reading");
@@ -62,10 +62,10 @@ export function bindControls(controls: Controls) {
     const start = getRect();
     const target = native ?? mask;
     target.setPointerCapture(event.pointerId);
-    const resize = event.target === handle || (native !== null &&
-      event.clientX >= start.left + start.width - 24 && event.clientY >= start.top + start.height - 24);
+    const edge = resizeEdge(start, event.clientX, event.clientY);
+    mask.style.cursor = edge ? `${edge}-resize` : "grabbing";
     drag = {
-      pointer: event.pointerId, start, resize, moved: false,
+      pointer: event.pointerId, start, edge, moved: false,
       x: event.clientX, y: event.clientY,
     };
     clearPeek();
@@ -77,6 +77,10 @@ export function bindControls(controls: Controls) {
       // 只响应真实移入或移动，快捷键打开时静止的光标不会直接露出字幕。
       if (event.pointerType !== "touch" && event.buttons === 0) {
         surface.classList.toggle("peeking", !native || inside(event));
+        if (!native) {
+          const edge = resizeEdge(getRect(), event.clientX, event.clientY);
+          mask.style.cursor = edge ? `${edge}-resize` : "grab";
+        }
       }
       return;
     }
@@ -87,8 +91,9 @@ export function bindControls(controls: Controls) {
     drag.moved = true;
     surface.classList.remove("reading");
     surface.classList.add("dragging");
-    const adjust = drag.resize ? resizeRect : moveRect;
-    paint(adjust(drag.start, dx, dy, getViewport()));
+    paint(drag.edge
+      ? resizeRect(drag.start, dx, dy, getViewport(), drag.edge)
+      : moveRect(drag.start, dx, dy, getViewport()));
   }
 
   function up(event: PointerEvent): void {

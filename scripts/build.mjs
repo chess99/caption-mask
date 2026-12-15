@@ -1,4 +1,4 @@
-import { readFile, readdir, mkdir, rm, copyFile, writeFile } from "node:fs/promises";
+import { readFile, readdir, mkdir, cp, rm, copyFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -37,6 +37,7 @@ await writeFile(path.join(outDir, "manifest.json"), `${manifest.trim()}\n`);
 for (const file of new Set([...Object.values(icons), ...Object.values(action.default_icon)])) {
   await copyFile(path.join(root, "src", file), path.join(outDir, file));
 }
+await cp(path.join(root, "src/_locales"), path.join(outDir, "_locales"), { recursive: true });
 await copyFile(path.join(root, "src/options/preview.webp"), path.join(outDir, "preview.webp"));
 await copyFile(path.join(root, "src/options/options.html"), path.join(outDir, "options.html"));
 await copyFile(path.join(root, "src/options/options.css"), path.join(outDir, "options.css"));

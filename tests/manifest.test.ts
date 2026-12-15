@@ -34,3 +34,16 @@ test("action and extension icons are real PNGs at each declared size", async () 
     }
   }
 });
+
+test("both store listings and the options page have complete translations", async () => {
+  const html = await readFile(new URL("../src/options/options.html", import.meta.url), "utf8");
+  const labels = Array.from(html.matchAll(/data-(?:label|title|text)="(\w+)"/g), (match) => match[1]!);
+  const messages = await Promise.all(["en", "zh_CN"].map(async (lang) => {
+    const data = JSON.parse(await readFile(new URL(`../src/_locales/${lang}/messages.json`, import.meta.url), "utf8"));
+    for (const key of labels) assert.ok(data[key]?.message, key);
+    assert.ok(data.extensionDescription.message.length <= 132);
+    assert.ok(data.extensionName.message.length <= 75);
+    return Object.keys(data).sort();
+  }));
+  assert.deepEqual(messages[0], messages[1]);
+});

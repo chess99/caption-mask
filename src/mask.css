@@ -33,11 +33,13 @@
   cursor: grab;
   border-radius: 5px;
   background: var(--cm-background);
+  backdrop-filter: var(--cm-filter);
 }
 
 .peeking .mask,
 .reading .mask {
   background: var(--cm-reveal);
+  backdrop-filter: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -57,20 +59,22 @@
 
 .resize-handle {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 24px;
-  height: 24px;
-  cursor: se-resize;
+  inset: 0;
+  pointer-events: none;
   opacity: 0;
-}
-
-.resize-handle::after {
-  content: "";
-  position: absolute;
-  inset: 6px 4px 4px 6px;
-  background: linear-gradient(135deg, transparent 42%, white 42% 52%, transparent 52% 66%, white 66% 76%, transparent 76%);
-  filter: drop-shadow(0 1px 1px black);
+  --grip: linear-gradient(white, white);
+  --corner: radial-gradient(circle, white 3px, transparent 3.5px);
+  background:
+    var(--corner) left top / 10px 10px,
+    var(--corner) right top / 10px 10px,
+    var(--corner) left bottom / 10px 10px,
+    var(--corner) right bottom / 10px 10px,
+    var(--grip) center top / 18px 2px,
+    var(--grip) center bottom / 18px 2px,
+    var(--grip) left center / 2px 10px,
+    var(--grip) right center / 2px 10px;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 1px 1px #0009);
 }
 
 .tools {

@@ -1,8 +1,9 @@
 {
-  "name": "Caption Mask",
+  "name": "__MSG_extensionName__",
+  "default_locale": "en",
   "short_name": "Caption Mask",
   "version": "$VERSION",
-  "description": "遮住网页视频里的字幕，专心练听力。移入鼠标核对字幕，移开继续听。",
+  "description": "__MSG_extensionDescription__",
   "homepage_url": "https://github.com/chess99/caption-mask",
   "author": "chess99",
   "manifest_version": 3,
@@ -29,7 +30,7 @@
       "32": "icons/icon32.png",
       "48": "icons/icon48.png"
     },
-    "default_title": "Caption Mask · 显示或隐藏字幕遮罩"
+    "default_title": "__MSG_actionTitle__"
   },
   "commands": {
     "_execute_action": {

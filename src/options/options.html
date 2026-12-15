@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>遮罩外观 · Caption Mask</title>
+    <title>Caption Mask</title>
     <link rel="icon" href="icons/icon32.png" />
     <link rel="stylesheet" href="options.css" />
     <script src="options.js" defer></script>
@@ -15,8 +15,8 @@
           <img src="icons/icon128.png" alt="" width="38" height="38" />
           Caption Mask
         </div>
-        <button id="shortcut" type="button" title="在 Chrome 中修改快捷键">
-          <span id="shortcut-label">设置快捷键</span>
+        <button id="shortcut" type="button" data-title="shortcutTitle">
+          <span id="shortcut-label" data-text="setShortcut"></span>
           <span id="keys"></span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
         </button>
@@ -24,15 +24,15 @@
 
       <section class="panel" aria-labelledby="title">
         <div class="heading">
-          <h1 id="title">遮罩外观</h1>
+          <h1 id="title" data-text="appearance"></h1>
           <div class="actions">
             <span id="save-status" role="status"></span>
-            <button id="retry" type="button" hidden>重试</button>
+            <button id="retry" type="button" hidden data-text="retry"></button>
             <button id="reset-button" type="button" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M3.5 10a8.5 8.5 0 1 1 1.9 8M3.5 4.5V10H9"/>
               </svg>
-              恢复默认
+              <span data-text="reset"></span>
             </button>
           </div>
         </div>
@@ -41,73 +41,93 @@
           <figure>
             <div class="still" id="mask-preview" data-state="cover">
               <img src="preview.webp" alt="" width="1024" height="576" />
-              <div class="subtitle" lang="en">
-                The last train leaves at sunset.
+              <div class="subtitle">
+                <span data-text="sample"></span>
                 <span class="preview-mask"></span>
               </div>
+              <div class="translation" lang="en">Look at the seeds fly!</div>
             </div>
             <figcaption>
-              <span>效果预览</span>
-              <div class="switch" role="group" aria-label="预览状态">
+              <span data-text="preview"></span>
+              <div class="switch" role="group" data-label="previewState">
                 <button id="preview-cover" type="button" aria-pressed="true">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="m3 3 18 18M9.6 5.3A11.8 11.8 0 0 1 12 5c6.3 0 10 7 10 7s-.9 1.7-2.7 3.5M6.3 6.4A19.5 19.5 0 0 0 2 12s3.7 7 10 7c1.9 0 3.6-.6 5.2-1.5M10 10a3 3 0 0 0 4 4"/>
                   </svg>
-                  遮挡
+                  <span data-text="cover"></span>
                 </button>
                 <button id="preview-reveal" type="button" aria-pressed="false">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"/>
                     <circle cx="12" cy="12" r="3"/>
                   </svg>
-                  悬停
+                  <span data-text="reveal"></span>
                 </button>
               </div>
             </figcaption>
           </figure>
 
-          <fieldset id="appearance-form" aria-label="颜色和不透明度" disabled>
+          <fieldset id="appearance-form" data-label="appearance" disabled>
+            <div class="label-row">
+              <span data-text="mode"></span>
+              <div class="switch" role="group" data-label="mode">
+                <button type="button" id="solid" aria-pressed="true" data-text="solid"></button>
+                <button type="button" id="blur" aria-pressed="false" data-text="blur"></button>
+              </div>
+            </div>
             <div class="palette">
               <div class="label-row">
-                <label for="mask-color">遮罩颜色</label>
+                <label for="mask-color" data-text="color"></label>
                 <output for="mask-color" id="color-value"></output>
               </div>
-              <div class="colors" role="group" aria-label="遮罩颜色">
-                <button type="button" data-color="#000000" aria-label="黑色"></button>
-                <button type="button" data-color="#141820" aria-label="墨灰"></button>
-                <button type="button" data-color="#47566e" aria-label="灰蓝"></button>
-                <button type="button" data-color="#29645e" aria-label="松绿"></button>
-                <button type="button" data-color="#d2d5da" aria-label="浅灰"></button>
-                <button type="button" data-color="#ffffff" aria-label="白色"></button>
-                <div class="picker" title="自定义颜色">
-                  <input id="mask-color" aria-label="自定义颜色" type="color" />
+              <div class="colors" role="group" data-label="color">
+                <button type="button" data-color="#000000" data-label="black"></button>
+                <button type="button" data-color="#141820" data-label="ink"></button>
+                <button type="button" data-color="#47566e" data-label="blue"></button>
+                <button type="button" data-color="#29645e" data-label="green"></button>
+                <button type="button" data-color="#d2d5da" data-label="gray"></button>
+                <button type="button" data-color="#ffffff" data-label="white"></button>
+                <div class="picker" data-title="custom">
+                  <input id="mask-color" data-label="custom" type="color" />
                 </div>
               </div>
             </div>
-            <div class="setting">
+            <div class="setting" id="blur-setting" hidden>
               <div class="label-row">
-                <label for="mask-opacity">默认不透明度</label>
+                <label for="blur-strength" data-text="strength"></label>
+                <output id="blur-strength-value" for="blur-strength"></output>
+              </div>
+              <input id="blur-strength" type="range" min="2" max="32" step="1" />
+            </div>
+            <div class="setting" id="solid-setting">
+              <div class="label-row">
+                <label for="mask-opacity" data-text="opacity"></label>
                 <output id="mask-opacity-value" for="mask-opacity"></output>
               </div>
               <input id="mask-opacity" type="range" min="5" max="100" step="1" />
             </div>
             <div class="setting">
               <div class="label-row">
-                <label for="hover-opacity">悬停不透明度</label>
+                <label for="hover-opacity" data-text="hoverOpacity"></label>
                 <output id="hover-opacity-value" for="hover-opacity"></output>
               </div>
               <input id="hover-opacity" type="range" min="0" max="100" step="1" />
             </div>
           </fieldset>
         </div>
+        <div class="sites">
+          <span data-text="sites"></span>
+          <button type="button" id="forget" data-text="forget"></button>
+          <span id="forget-status" role="status"></span>
+        </div>
       </section>
 
-      <footer aria-label="键盘操作">
-        <span class="hint"><kbd>Tab</kbd> 聚焦遮罩</span>
-        <span><kbd>方向键</kbd> 移动</span>
-        <span><kbd>Shift</kbd> + <kbd>方向键</kbd> 缩放</span>
-        <span>按住 <kbd>空格</kbd> 核对字幕</span>
-        <span><kbd>Esc</kbd> 隐藏</span>
+      <footer data-label="keyboard">
+        <span class="hint"><kbd>Tab</kbd> <span data-text="focus"></span></span>
+        <span><kbd data-text="arrows"></kbd> <span data-text="move"></span></span>
+        <span><kbd>Shift</kbd> + <kbd data-text="arrows"></kbd> <span data-text="resize"></span></span>
+        <span><span data-text="hold"></span> <kbd data-text="space"></kbd> <span data-text="peek"></span></span>
+        <span><kbd>Esc</kbd> <span data-text="hide"></span></span>
       </footer>
     </main>
   </body>

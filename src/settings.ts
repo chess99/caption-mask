@@ -1,4 +1,7 @@
+export const SITE_LAYOUT_PREFIX = "captionMask.site.";
 export interface AppearanceSettings {
+  mode: "solid" | "blur";
+  blur: number;
   color: string;
   opacity: number;
   hoverOpacity: number;
@@ -7,6 +10,8 @@ export interface AppearanceSettings {
 export const APPEARANCE_STORAGE_KEY = "captionMask.appearance.v1";
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
+  mode: "solid",
+  blur: 10,
   color: "#141820",
   opacity: 1,
   hoverOpacity: 0.1,
@@ -26,6 +31,9 @@ export function parseAppearanceSettings(value: unknown): AppearanceSettings {
       : DEFAULT_APPEARANCE.color;
 
   return {
+    mode: candidate.mode === "blur" ? "blur" : "solid",
+    blur: typeof candidate.blur === "number" && Number.isFinite(candidate.blur)
+      ? Math.min(32, Math.max(2, Math.round(candidate.blur))) : DEFAULT_APPEARANCE.blur,
     color,
     opacity: normalizedOpacity(candidate.opacity, DEFAULT_APPEARANCE.opacity),
     hoverOpacity: normalizedOpacity(
@@ -41,6 +49,14 @@ export function colorWithOpacity(color: string, opacity: number): string {
   const green = Number.parseInt(normalized.color.slice(3, 5), 16);
   const blue = Number.parseInt(normalized.color.slice(5, 7), 16);
   return `rgba(${red}, ${green}, ${blue}, ${normalized.opacity})`;
+}
+
+// 预览和播放器共用相同的遮挡效果。毛玻璃保留轻微底色，悬停时完全移除模糊。
+export function applyAppearance(element: HTMLElement, settings: AppearanceSettings): void {
+  const blur = settings.mode === "blur";
+  element.style.setProperty("--cm-filter", blur ? `blur(${settings.blur}px)` : "none");
+  element.style.setProperty("--cm-background", colorWithOpacity(settings.color, blur ? 0.12 : settings.opacity));
+  element.style.setProperty("--cm-reveal", colorWithOpacity(settings.color, settings.hoverOpacity));
 }
 
 export function loadAppearanceSettings(): Promise<AppearanceSettings> {

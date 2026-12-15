@@ -32,9 +32,8 @@
     <path stroke="#ffde92" stroke-width="4" opacity=".85" d="M948 367h125m-92 11h42m14 0h12m-61 15h45m-63 14h34m-15 18h44m-16 21h25"/>
     <path stroke="#72dad0" stroke-width="3" opacity=".62" d="M33 405h221m45-25h111m-56 21h112m-170 42h78m58 32h58m-188 22h91m458-19h35m220-59h62m-103 57h115m90-72h89M617 515h157"/>
     <path stroke="#ecfffb" stroke-width="17" opacity=".24" d="M94 192h100m38-23h87m950-8h131M0 137h106"/>
-    <path stroke="#cdfaf2" stroke-width="10" opacity=".66" d="M386 219v8m28-24v40m28-61v82m28-56v30m27-24v17m406-11v10m28-25v40m28-64v84m28-59v36m29-22v10"/>
-    <path stroke="#073c4a" stroke-width="50" opacity=".22" d="M548 217v34m76-71v107m76-146v184m76-132v82m76-63v44"/>
-    <path stroke="#fff" stroke-width="50" d="M548 207v34m76-71v107m76-146v184m76-132v82m76-63v44"/>
+    <path d="M645 140a96 96 0 1 0 0 150M884 140a96 96 0 1 0 0 150" stroke="#063f47" opacity=".42" stroke-width="62" transform="translate(0 10)"/>
+    <path d="M645 140a96 96 0 1 0 0 150M884 140a96 96 0 1 0 0 150" stroke="white" stroke-width="62"/>
   </g>
   <path fill="#072e42" d="m0 369 121 31 75 47 138 19 190 94H0Zm1400 22-101 8-120 60-101 9-174 92h496Z"/>
   <rect x="520" y="380" width="360" height="76" rx="28" fill="#073649" opacity=".65"/>

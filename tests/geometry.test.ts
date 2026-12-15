@@ -79,3 +79,16 @@ test("resizeRect honors minimum size and available space", () => {
     height: 200,
   });
 });
+
+test("each edge keeps the opposite side fixed, including at viewport limits", () => {
+  const box = { left: 100, top: 50, width: 300, height: 60 };
+  const view = { width: 600, height: 300 };
+  assert.deepEqual(resizeRect(box, -500, -500, view, "nw"),
+    { left: 0, top: 0, width: 400, height: 110 });
+  assert.deepEqual(resizeRect(box, 500, 500, view, "nw"),
+    { left: 240, top: 86, width: 160, height: 24 });
+  assert.deepEqual(resizeRect(box, 10, 15, view, "sw"),
+    { left: 110, top: 50, width: 290, height: 75 });
+  assert.deepEqual(resizeRect(box, 10, 15, view, "ne"),
+    { left: 100, top: 65, width: 310, height: 45 });
+});
